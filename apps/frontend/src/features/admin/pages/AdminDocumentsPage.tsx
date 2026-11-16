@@ -18,7 +18,7 @@ import { Select } from '@/components/ui/Select';
 import { FileDropzone } from '@/components/ui/FileDropzone';
 import { DataTable } from '@/components/ui/DataTable';
 import { toast } from 'sonner';
-import { Plus, Edit, Trash2, BookOpen, Eye, Download } from 'lucide-react';
+import { Plus, Edit, Trash2, BookOpen, Eye } from 'lucide-react';
 
 const documentSchema = z.object({
   title: z.string().min(3, 'Tiêu đề tài liệu phải có tối thiểu 3 ký tự').max(150, 'Tiêu đề không được vượt quá 150 ký tự'),
@@ -258,14 +258,11 @@ export default function AdminDocumentsPage() {
       accessor: (row: DocumentDto) => <span className="admin-document-category">{row.categoryName}</span>,
     },
     {
-      header: 'Lượt xem/tải',
+      header: 'Lượt xem',
       accessor: (row: DocumentDto) => (
         <div className="admin-document-stats">
           <div title="Lượt xem">
             <Eye size={13} /> <span>{row.viewCount}</span>
-          </div>
-          <div title="Lượt tải">
-            <Download size={13} /> <span>{row.downloadCount}</span>
           </div>
         </div>
       ),

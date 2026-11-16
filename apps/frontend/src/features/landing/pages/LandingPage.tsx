@@ -2,51 +2,17 @@ import { Link } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import {
   ArrowRight,
-  BookOpen,
   Bot,
   CheckCircle2,
   FileSearch,
   GraduationCap,
-  MessageSquareText,
   Search,
   ShieldCheck,
   Sparkles,
-  Users,
 } from 'lucide-react';
 import collaborativeStudyImage from '@/assets/landing/collaborative-study.jpg';
 import libraryFocusImage from '@/assets/landing/library-focus.jpg';
 import knowledgeLayersImage from '@/assets/hero.png';
-
-const features = [
-  {
-    icon: BookOpen,
-    index: '01',
-    title: 'Thư viện học thuật',
-    description: 'Tìm kiếm, lưu yêu thích và tiếp cận tài liệu theo danh mục trong một không gian thống nhất.',
-    tone: 'sage',
-  },
-  {
-    icon: Bot,
-    index: '02',
-    title: 'Library AI',
-    description: 'Đặt câu hỏi bằng ngôn ngữ tự nhiên và nhận câu trả lời dựa trên nguồn tri thức của thư viện.',
-    tone: 'clay',
-  },
-  {
-    icon: MessageSquareText,
-    index: '03',
-    title: 'Diễn đàn học tập',
-    description: 'Trao đổi vấn đề học thuật, chia sẻ góc nhìn và kết nối với cộng đồng người học.',
-    tone: 'terracotta',
-  },
-  {
-    icon: Users,
-    index: '04',
-    title: 'Nhóm học tập',
-    description: 'Tạo không gian cộng tác riêng, quản lý thành viên và cùng nhau theo đuổi mục tiêu học tập.',
-    tone: 'forest',
-  },
-];
 
 const journey = [
   {
@@ -78,18 +44,6 @@ const comparisonCapabilities = [
     title: 'Trợ lý AI RAG',
     detail: 'Hỏi đáp ngữ cảnh, trích dẫn chính xác nguồn dữ liệu',
     badge: 'Có trích dẫn',
-  },
-  {
-    index: '03',
-    title: 'Nhóm học tập',
-    detail: 'Không gian cộng tác nhóm riêng, phân quyền rõ ràng',
-    badge: 'Cộng tác mở',
-  },
-  {
-    index: '04',
-    title: 'Diễn đàn tri thức',
-    detail: 'Thảo luận chuyên sâu, kết nối học viên và giảng viên',
-    badge: 'Kết nối sâu',
   },
 ];
 
@@ -129,7 +83,6 @@ export default function LandingPage() {
           <nav className="landing-nav" aria-label="Điều hướng trang giới thiệu">
             <a href="#about">Giới thiệu</a>
             <a href="#capabilities">Năng lực</a>
-            <a href="#features">Tính năng</a>
             <a href="#process">Quy trình</a>
           </nav>
 
@@ -170,8 +123,8 @@ export default function LandingPage() {
                 <Link className="landing-button landing-button-forest landing-button-large" to="/register">
                   Bắt đầu khám phá <ArrowRight size={16} />
                 </Link>
-                <a className="landing-action-underline" href="#features">
-                  Xem các tính năng
+                <a className="landing-action-underline" href="#capabilities">
+                  Khám phá năng lực
                 </a>
               </div>
 
@@ -384,36 +337,6 @@ export default function LandingPage() {
               </div>
               <small>Tri thức số kết nối</small>
             </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------- */}
-        {/* Features: Line Drawings beside Concise Explanations  */}
-        {/* ---------------------------------------------------- */}
-        <section id="features" className="landing-container landing-section-gap">
-          <div className="landing-section-intro-centered">
-            <span className="landing-section-kicker">Tính năng trọng tâm</span>
-            <h2>Công cụ chuẩn mực cho người học hiện đại</h2>
-          </div>
-
-          <div className="landing-feature-grid">
-            {features.map(({ icon: Icon, index, title, description, tone }) => (
-              <article className={`landing-feature-card tone-${tone}`} key={title}>
-                <div className="landing-feature-topline">
-                  <span className="landing-feature-icon">
-                    <Icon size={22} strokeWidth={1.6} />
-                  </span>
-                  <span className="landing-feature-index">{index}</span>
-                </div>
-                <h3>{title}</h3>
-                <p>{description}</p>
-                <div className="landing-feature-footer">
-                  <span className="landing-feature-link">
-                    Khám phá <ArrowRight size={14} />
-                  </span>
-                </div>
-              </article>
-            ))}
           </div>
         </section>
 
