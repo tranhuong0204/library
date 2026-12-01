@@ -95,6 +95,9 @@ services:
       context: apps/ai-service
     profiles: [ai]
     environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
       OLLAMA_BASE_URL: http://ollama:11434
       BACKEND_BASE_URL: http://backend:8080
