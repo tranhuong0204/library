@@ -6,7 +6,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 import { EmptyState } from '@/components/feedback/EmptyState';
-import { Heart, Eye, Download, BookOpen } from 'lucide-react';
+import { Heart, Eye, BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function FavoritesPage() {
@@ -168,10 +168,6 @@ export default function FavoritesPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Eye size={12} />
                     <span>{doc.viewCount}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Download size={12} />
-                    <span>{doc.downloadCount}</span>
                   </div>
                 </div>
               </CardBody>
