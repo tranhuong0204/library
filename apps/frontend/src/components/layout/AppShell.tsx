@@ -3,8 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell, BookOpen, ChevronRight, Heart, Home, LayoutDashboard, LogOut,
-  LibraryBig, Menu, MessageSquareCode, MessageSquareShare, Newspaper, Search,
-  Sparkles, User as UserIcon, Users, X,
+  Menu, MessageSquareCode, Newspaper, Search,
+  Sparkles, User as UserIcon, X,
 } from 'lucide-react';
 import { useAuth } from '@/app/providers';
 import { preloadMainNavigation, preloadRoute } from '@/app/routePreloaders';
@@ -13,6 +13,7 @@ import { normalizeNotification } from '@/lib/normalizers';
 import { buildLibrarySearchPath, findActiveNavigationItem } from '@/lib/navigation';
 import { Avatar } from '@/components/ui/Avatar';
 import { DropdownMenu } from '@/components/ui/DropdownMenu';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 
 interface AppShellProps { children: React.ReactNode }
 
@@ -21,8 +22,6 @@ const navigationItems = [
   { label: 'Thư viện tài liệu', path: '/library', icon: BookOpen },
   { label: 'Tài liệu yêu thích', path: '/favorites', icon: Heart },
   { label: 'AI Workspace', path: '/ai', icon: MessageSquareCode },
-  { label: 'Diễn đàn', path: '/forum', icon: MessageSquareShare },
-  { label: 'Nhóm học tập', path: '/groups', icon: Users },
   { label: 'Tin tức', path: '/news', icon: Newspaper },
   { label: 'Thông báo', path: '/notifications', icon: Bell },
 ];
@@ -66,6 +65,8 @@ export const AppShell = ({ children }: AppShellProps) => {
     { label: 'Hồ sơ cá nhân', onClick: () => navigate('/profile'), icon: <UserIcon size={16} /> },
     ...(user?.role === 'ADMIN'
       ? [{ label: 'Trang quản trị', onClick: () => navigate('/admin'), icon: <LayoutDashboard size={16} /> }]
+      : user?.role === 'LIBRARIAN'
+      ? [{ label: 'Nghiệp vụ thủ thư', onClick: () => navigate('/admin/documents'), icon: <BookOpen size={16} /> }]
       : []),
     { label: 'Đăng xuất', onClick: logout, icon: <LogOut size={16} />, danger: true },
   ], [logout, navigate, user?.role]);
@@ -81,11 +82,7 @@ export const AppShell = ({ children }: AppShellProps) => {
         role="button"
         tabIndex={0}
       >
-        <span className="shell-brand-mark"><LibraryBig size={21} strokeWidth={2.2} /></span>
-        <span>
-          <strong>Library AI</strong>
-          <small>Knowledge workspace</small>
-        </span>
+        <BrandLogo subtitle="Knowledge Workspace" variant="light" />
       </div>
       <div className="shell-nav-label">Không gian làm việc</div>
       <nav className="shell-nav" aria-label="Điều hướng chính">
@@ -161,11 +158,22 @@ export const AppShell = ({ children }: AppShellProps) => {
                 <LayoutDashboard size={15} /> Trang quản trị
               </button>
             )}
+            {user?.role === 'LIBRARIAN' && (
+              <button
+                className="btn btn-sm btn-outline shell-back-button shell-admin-entry-button"
+                onClick={() => navigate('/admin/documents')}
+              >
+                <BookOpen size={15} /> Nghiệp vụ thủ thư
+              </button>
+            )}
             <DropdownMenu
               trigger={
                 <button className="shell-user" aria-label="Mở menu tài khoản">
-                  <div className="shell-user-copy"><strong>{user?.fullName || 'Thành viên'}</strong><small>{user?.role === 'ADMIN' ? 'Quản trị viên' : 'Học viên'}</small></div>
-                  <Avatar fallback={user?.fullName || 'U'} size={40} />
+                  <div className="shell-user-copy">
+                    <strong>{user?.fullName || 'Thành viên'}</strong>
+                    <small>{user?.role === 'ADMIN' ? 'Quản trị viên' : user?.role === 'LIBRARIAN' ? 'Thủ thư' : 'Học viên'}</small>
+                  </div>
+                  <Avatar fallback={user?.fullName || (user?.role === 'LIBRARIAN' ? 'L' : 'U')} size={40} />
                 </button>
               }
               items={profileMenuItems}

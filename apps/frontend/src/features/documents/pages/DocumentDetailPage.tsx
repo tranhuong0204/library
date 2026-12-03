@@ -17,7 +17,6 @@ import { toast } from 'sonner';
 import {
   BookOpen,
   Eye,
-  Download,
   Calendar,
   Heart,
   Star,
@@ -37,7 +36,6 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   const queryClient = useQueryClient();
   const [commentText, setCommentText] = useState('');
   const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [isDownloading, setIsDownloading] = useState(false);
   const Shell = adminMode ? AdminShell : AppShell;
   const returnPath = adminMode ? '/admin/documents' : '/library';
   const returnLabel = adminMode ? 'Quản lý tài liệu' : 'Thư viện';
@@ -179,47 +177,6 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     rateMutation.mutate(stars);
   };
 
-  const handleDownload = async () => {
-    if (!document?.fileUrl || isDownloading) return;
-
-    setIsDownloading(true);
-    try {
-      const response = await apiClient.get(`/documents/${docId}/download`, { responseType: 'blob' });
-      const extension = document.fileType?.trim().toLowerCase() || 'pdf';
-      const fileName = `${document.title.replace(/[\\/:*?"<>|]/g, '_')}.${extension}`;
-      const blobUrl = URL.createObjectURL(new Blob([response.data]));
-      const link = window.document.createElement('a');
-      link.href = blobUrl;
-      link.download = fileName;
-      window.document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(blobUrl);
-      const downloadCount = Number(response.headers['x-download-count']);
-      if (Number.isFinite(downloadCount)) {
-        queryClient.setQueryData(['documents', 'detail', docId], (current: typeof document | undefined) =>
-          current ? { ...current, downloadCount } : current,
-        );
-        queryClient.setQueriesData(
-          { queryKey: ['documents', 'list'] },
-          (current: typeof document[] | undefined) =>
-            current?.map((item) => item.id === docId ? { ...item, downloadCount } : item),
-        );
-        queryClient.setQueriesData(
-          { queryKey: ['documents', 'popular'] },
-          (current: typeof document[] | undefined) =>
-            current?.map((item) => item.id === docId ? { ...item, downloadCount } : item),
-        );
-        queryClient.invalidateQueries({ queryKey: ['admin', 'documents', 'list'] });
-      }
-      toast.success('Tải tài liệu thành công. Tệp đang được lưu về máy của bạn.');
-    } catch (err: any) {
-      toast.error(err.message || 'Không thể tải tài liệu. Vui lòng thử lại.');
-    } finally {
-      setIsDownloading(false);
-    }
-  };
-
   // Helper: check if file is PDF
 
   if (isDocLoading) {
@@ -276,11 +233,11 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           }}
         >
           <div>
-            <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--color-primary-950)' }}>
+            <h1 style={{ fontFamily: 'var(--font-editorial)', fontSize: 'clamp(1.5rem, 2.8vw, 2.1rem)', fontWeight: 700, color: 'var(--color-primary-950)', letterSpacing: '-0.015em' }}>
               {document.title}
             </h1>
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-500)', marginTop: '4px' }}>
-              Tác giả: {document.author || 'Chưa rõ'} | Đăng tải bởi: {document.uploadedByName}
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-500)', marginTop: '6px' }}>
+              Tác giả: <strong style={{ color: 'var(--color-slate-700)' }}>{document.author || 'Chưa rõ'}</strong> | Đăng tải bởi: {document.uploadedByName}
             </p>
           </div>
 
@@ -300,11 +257,6 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
               <Eye size={16} />
               <span>Đọc ngay</span>
             </a>
-
-            <Button variant="outline" onClick={handleDownload} isLoading={isDownloading}>
-              <Download size={16} />
-              <span>{isDownloading ? 'Đang tải...' : 'Tải xuống'}</span>
-            </Button>
           </div>
         </div>
 
@@ -313,13 +265,14 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           {/* Cover image preview card */}
           <div
             style={{
+              position: 'relative',
               width: '100%',
               maxWidth: '220px',
               height: '300px',
               backgroundColor: 'white',
               border: '1px solid var(--color-slate-200)',
               borderRadius: 'var(--radius-md)',
-              boxShadow: 'var(--shadow-sm)',
+              boxShadow: 'var(--shadow-book)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -364,10 +317,6 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
                     <Eye size={16} />
                     <span>Lượt xem: <strong>{document.viewCount}</strong></span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
-                    <Download size={16} />
-                    <span>Lượt tải: <strong>{document.downloadCount}</strong></span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
                     <Calendar size={16} />

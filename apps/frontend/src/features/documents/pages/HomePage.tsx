@@ -5,15 +5,12 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
-  Download,
   Eye,
   FileText,
-  MessageSquare,
   Quote,
   ShieldCheck,
   Sparkles,
   TrendingUp,
-  Users,
 } from 'lucide-react';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
@@ -45,7 +42,7 @@ export default function HomePage() {
 
   const latestNews = newsList.slice(0, 4);
   const popularDocs = [...documents]
-    .sort((a, b) => (b.viewCount + b.downloadCount) - (a.viewCount + a.downloadCount))
+    .sort((a, b) => b.viewCount - a.viewCount)
     .slice(0, 4);
 
   const getGreeting = () => {
@@ -69,20 +66,6 @@ export default function HomePage() {
       icon: <Sparkles size={22} />,
       tone: 'violet',
       path: '/ai',
-    },
-    {
-      title: 'Diễn đàn',
-      description: 'Trao đổi bài tập, lỗi code và kinh nghiệm học tập cùng cộng đồng.',
-      icon: <MessageSquare size={22} />,
-      tone: 'amber',
-      path: '/forum',
-    },
-    {
-      title: 'Nhóm học tập',
-      description: 'Kết nối theo môn học, chia sẻ tài liệu và cùng nhau tiến bộ.',
-      icon: <Users size={22} />,
-      tone: 'emerald',
-      path: '/groups',
     },
   ];
 
@@ -195,7 +178,6 @@ export default function HomePage() {
                       <small>{doc.author || 'Chưa rõ tác giả'} · {doc.categoryName || 'Tài liệu'}</small>
                       <span>
                         <i><Eye size={12} /> {doc.viewCount}</i>
-                        <i><Download size={12} /> {doc.downloadCount}</i>
                       </span>
                     </span>
                     <ArrowRight className="home-row-arrow" size={16} />

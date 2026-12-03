@@ -3,6 +3,14 @@ import re
 import requests
 
 from config import (
+    GEMINI_API_KEY,
+    GEMINI_BASE_URL,
+    GEMINI_MAX_OUTPUT_TOKENS,
+    GEMINI_MODEL,
+    GEMINI_REQUEST_TIMEOUT,
+    GEMINI_TEMPERATURE,
+    GEMINI_THINKING_BUDGET,
+    LLM_PROVIDER,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OLLAMA_NUM_CTX,
@@ -11,7 +19,46 @@ from config import (
 )
 
 
+class GeminiClient:
+    model_name = GEMINI_MODEL
+
+    def invoke(self, prompt: str) -> str:
+        if not GEMINI_API_KEY:
+            raise RuntimeError("GEMINI_API_KEY chưa được cấu hình cho ai-service.")
+
+        generation_config = {
+            "temperature": GEMINI_TEMPERATURE,
+            "maxOutputTokens": GEMINI_MAX_OUTPUT_TOKENS,
+        }
+        if GEMINI_THINKING_BUDGET:
+            generation_config["thinkingConfig"] = {"thinkingBudget": int(GEMINI_THINKING_BUDGET)}
+
+        response = requests.post(
+            f"{GEMINI_BASE_URL.rstrip('/')}/models/{GEMINI_MODEL}:generateContent",
+            headers={"x-goog-api-key": GEMINI_API_KEY},
+            json={
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": generation_config,
+            },
+            timeout=(5, GEMINI_REQUEST_TIMEOUT),
+        )
+        response.raise_for_status()
+        payload = response.json()
+
+        candidates = payload.get("candidates") or []
+        if not candidates:
+            reason = (payload.get("promptFeedback") or {}).get("blockReason", "unknown")
+            raise RuntimeError(f"Gemini không trả về kết quả (blockReason={reason}).")
+
+        parts = (candidates[0].get("content") or {}).get("parts") or []
+        return "".join(
+            str(part.get("text", "")) for part in parts if not part.get("thought")
+        )
+
+
 class OllamaClient:
+    model_name = OLLAMA_MODEL
+
     def invoke(self, prompt: str) -> str:
         response = requests.post(
             f"{OLLAMA_BASE_URL.rstrip('/')}/api/generate",
@@ -35,7 +82,15 @@ class OllamaClient:
         return str(payload.get("response", ""))
 
 
-llm = OllamaClient()
+def create_llm_client():
+    if LLM_PROVIDER == "gemini":
+        return GeminiClient()
+    if LLM_PROVIDER == "ollama":
+        return OllamaClient()
+    raise ValueError(f"LLM_PROVIDER không hợp lệ: {LLM_PROVIDER!r} (chọn 'gemini' hoặc 'ollama').")
+
+
+llm = create_llm_client()
 
 
 FORBIDDEN_ANSWER_PATTERNS = [
@@ -131,5 +186,5 @@ def call_llm(prompt: str) -> str:
 
 
 def warm_up_llm() -> None:
-    """Load the configured model into Ollama memory before serving user traffic."""
+    """Load the Ollama model into memory, or verify the Gemini key, before serving user traffic."""
     llm.invoke("Chỉ trả lời đúng một từ: OK")
