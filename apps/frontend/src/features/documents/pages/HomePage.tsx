@@ -5,7 +5,6 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
-  Download,
   Eye,
   FileText,
   Quote,
@@ -43,7 +42,7 @@ export default function HomePage() {
 
   const latestNews = newsList.slice(0, 4);
   const popularDocs = [...documents]
-    .sort((a, b) => (b.viewCount + b.downloadCount) - (a.viewCount + a.downloadCount))
+    .sort((a, b) => b.viewCount - a.viewCount)
     .slice(0, 4);
 
   const getGreeting = () => {
@@ -179,7 +178,6 @@ export default function HomePage() {
                       <small>{doc.author || 'Chưa rõ tác giả'} · {doc.categoryName || 'Tài liệu'}</small>
                       <span>
                         <i><Eye size={12} /> {doc.viewCount}</i>
-                        <i><Download size={12} /> {doc.downloadCount}</i>
                       </span>
                     </span>
                     <ArrowRight className="home-row-arrow" size={16} />

@@ -9,7 +9,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { Card, CardBody } from '@/components/ui/Card';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { Badge } from '@/components/ui/Badge';
-import { Eye, Download, BookOpen, LayoutGrid, List as ListIcon, Calendar, ArrowUpDown, SlidersHorizontal } from 'lucide-react';
+import { Eye, BookOpen, LayoutGrid, List as ListIcon, Calendar, ArrowUpDown, SlidersHorizontal } from 'lucide-react';
 
 export default function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -51,9 +51,7 @@ export default function LibraryPage() {
         return a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' });
       }
       if (sortBy === 'popularity') {
-        const popA = a.viewCount + a.downloadCount;
-        const popB = b.viewCount + b.downloadCount;
-        return popB - popA;
+        return b.viewCount - a.viewCount;
       }
       // Default: Date order descending
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -310,10 +308,6 @@ export default function LibraryPage() {
                       <span>{doc.viewCount}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Download size={12} />
-                      <span>{doc.downloadCount}</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Calendar size={12} />
                       <span>{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('vi-VN') : ''}</span>
                     </div>
@@ -384,10 +378,6 @@ export default function LibraryPage() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Eye size={14} />
                       <span>{doc.viewCount} lượt xem</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Download size={14} />
-                      <span>{doc.downloadCount} lượt tải</span>
                     </div>
                   </div>
                 </CardBody>
