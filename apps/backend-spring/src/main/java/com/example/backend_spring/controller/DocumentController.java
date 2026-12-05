@@ -1,18 +1,20 @@
 package com.example.backend_spring.controller;
 
+import com.example.backend_spring.entity.Document;
+import com.example.backend_spring.exception.ResourceNotFoundException;
+import com.example.backend_spring.repository.DocumentRepository;
 import com.example.backend_spring.service.DocumentService;
+import com.example.backend_spring.service.SupabaseStorageService;
 import com.example.backend_spring.utils.SecurityUtils;
 import com.example.backend_spring.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
 import java.io.IOException;
@@ -24,6 +26,8 @@ import java.security.MessageDigest;
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final DocumentRepository documentRepository;
+    private final SupabaseStorageService supabaseStorageService;
 
     @Value("${ai.service.api-key}")
     private String aiServiceApiKey;
@@ -42,6 +46,7 @@ public class DocumentController {
     // API này để ai-service tra cứu fileUrl/fileName -> title tài liệu.
     // Phải trả về Object có key "documents", không trả List trực tiếp.
     // Đặt trước @GetMapping("/{id}") để tránh nhầm "resolve-titles" thành id.
+
 
     @GetMapping("/resolve-titles")
     public ResponseEntity<?> resolveDocumentTitles(
@@ -137,20 +142,105 @@ public class DocumentController {
         return ResponseEntity.ok(Map.of("count", documentService.countApprovedDocumentsForAi()));
     }
 
+//    @GetMapping("/{id}/download")
+//    public ResponseEntity<FileSystemResource> downloadDocument(@PathVariable Long id) throws IOException {
+//        DocumentService.DownloadedDocument downloaded = documentService.downloadDocument(id);
+//        FileSystemResource resource = new FileSystemResource(downloaded.filePath());
+//
+//        return ResponseEntity.ok()
+//                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+//                .contentLength(resource.contentLength())
+//                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+//                        .filename(downloaded.fileName(), StandardCharsets.UTF_8)
+//                        .build().toString())
+//                .header("X-Download-Count", String.valueOf(downloaded.downloadCount()))
+//                .body(resource);
+//    }
+
+
     @GetMapping("/{id}/download")
-    public ResponseEntity<FileSystemResource> downloadDocument(@PathVariable Long id) throws IOException {
-        DocumentService.DownloadedDocument downloaded = documentService.downloadDocument(id);
-        FileSystemResource resource = new FileSystemResource(downloaded.filePath());
+    public ResponseEntity<?> downloadDocument(
+            @PathVariable Long id
+    ) throws IOException {
+
+        DocumentService.DownloadedDocument downloaded =
+                documentService.downloadDocument(id);
+
+        // File trên Supabase: chuyển hướng đến Presigned URL
+        if (downloaded.downloadUrl() != null) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create(downloaded.downloadUrl()))
+                    .header(
+                            "X-Download-Count",
+                            String.valueOf(downloaded.downloadCount())
+                    )
+                    .build();
+        }
+
+        // File cũ trên local
+        FileSystemResource resource =
+                new FileSystemResource(downloaded.filePath());
 
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .contentLength(resource.contentLength())
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename(downloaded.fileName(), StandardCharsets.UTF_8)
-                        .build().toString())
-                .header("X-Download-Count", String.valueOf(downloaded.downloadCount()))
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(downloaded.fileName(), StandardCharsets.UTF_8)
+                                .build().toString()
+                )
+                .header(
+                        "X-Download-Count",
+                        String.valueOf(downloaded.downloadCount())
+                )
                 .body(resource);
     }
+
+
+//    @GetMapping("/{id}/view")
+//    public ResponseEntity<?> viewDocument(@PathVariable Long id) {
+//
+//        Document document = documentRepository.findById(id)
+//                .orElseThrow(() ->
+//                        new ResourceNotFoundException("Không tìm thấy tài liệu"));
+//
+//        if (document.getStorageKey() == null
+//                || document.getStorageKey().isBlank()) {
+//            throw new ResourceNotFoundException(
+//                    "Tài liệu chưa được lưu trên Supabase");
+//        }
+//
+//        String viewUrl = supabaseStorageService
+//                .generateViewUrl(document.getStorageKey());
+//
+//        return ResponseEntity.status(HttpStatus.FOUND)
+//                .location(URI.create(viewUrl))
+//                .build();
+//    }
+
+
+//    @GetMapping("/{id}/view")
+//    public ResponseEntity<Map<String, String>> viewDocument(
+//            @PathVariable Long id) {
+//
+//        String viewUrl = documentService.generateViewUrl(id);
+//
+//        return ResponseEntity.ok(Map.of("url", viewUrl));
+//    }
+
+    @GetMapping("/{id}/view")
+    public ResponseEntity<Map<String, String>> viewDocument(
+            @PathVariable Long id) {
+
+        String username = SecurityUtils.getCurrentUsername();
+
+        String viewUrl = documentService.generateViewUrl(id, username);
+
+        return ResponseEntity.ok(Map.of("url", viewUrl));
+    }
+
+
 
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteDocument(

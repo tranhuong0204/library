@@ -1,9 +1,14 @@
+
 import { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
-import { normalizeDocument, normalizeDocumentComment, normalizeDocumentRating } from '@/lib/normalizers';
+import {
+  normalizeDocument,
+  normalizeDocumentComment,
+  normalizeDocumentRating,
+} from '@/lib/normalizers';
 import { formatBytes, formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
 import { AdminShell } from '@/components/layout/AdminShell';
@@ -22,26 +27,39 @@ import {
   Star,
   MessageSquare,
   Trash2,
+  X,
 } from 'lucide-react';
+import PdfReader from '../components/PdfReader';
 
 interface DocumentDetailPageProps {
   adminMode?: boolean;
 }
 
-export default function DocumentDetailPage({ adminMode = false }: DocumentDetailPageProps) {
+export default function DocumentDetailPage({
+  adminMode = false,
+}: DocumentDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const docId = Number(id);
+
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
   const [commentText, setCommentText] = useState('');
   const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [isPdfLoading, setIsPdfLoading] = useState(false);
+
   const Shell = adminMode ? AdminShell : AppShell;
   const returnPath = adminMode ? '/admin/documents' : '/library';
   const returnLabel = adminMode ? 'Quản lý tài liệu' : 'Thư viện';
 
   // Query: Document details
-  const { data: document, isLoading: isDocLoading, error: docError } = useQuery({
+  const {
+    data: document,
+    isLoading: isDocLoading,
+    error: docError,
+  } = useQuery({
     queryKey: ['documents', 'detail', docId],
     queryFn: async () => {
       const res = await apiClient.get(`/documents/${docId}`);
@@ -60,7 +78,9 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     queryKey: ['documents', 'comments', docId],
     queryFn: async () => {
       const res = await apiClient.get(`/documents/${docId}/comments`);
-      return (Array.isArray(res.data) ? res.data : []).map(normalizeDocumentComment);
+      return (Array.isArray(res.data) ? res.data : []).map(
+        normalizeDocumentComment
+      );
     },
     enabled: !isNaN(docId),
   });
@@ -75,7 +95,7 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     enabled: !isNaN(docId),
   });
 
-  // Query: User favorites list (to check favorited status)
+  // Query: User favorites list
   const { data: favorites = [] } = useQuery({
     queryKey: ['documents', 'favorites'],
     queryFn: async () => {
@@ -97,8 +117,15 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['documents', 'favorites'] });
-      toast.success(isFavorited ? 'Đã xóa khỏi danh sách yêu thích' : 'Đã thêm vào danh sách yêu thích');
+      queryClient.invalidateQueries({
+        queryKey: ['documents', 'favorites'],
+      });
+
+      toast.success(
+        isFavorited
+          ? 'Đã xóa khỏi danh sách yêu thích'
+          : 'Đã thêm vào danh sách yêu thích'
+      );
     },
     onError: (err: any) => {
       toast.error(err.message || 'Thao tác yêu thích thất bại.');
@@ -108,15 +135,21 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   // Mutation: Rate Document
   const rateMutation = useMutation({
     mutationFn: async (rating: number) => {
-      const res = await apiClient.post(`/documents/${docId}/ratings`, { rating });
+      const res = await apiClient.post(`/documents/${docId}/ratings`, {
+        rating,
+      });
       return res.data;
     },
     onSuccess: (data) => {
       queryClient.setQueryData(
         ['documents', 'rating', docId],
-        normalizeDocumentRating(data),
+        normalizeDocumentRating(data)
       );
-      queryClient.invalidateQueries({ queryKey: ['documents', 'rating', docId] });
+
+      queryClient.invalidateQueries({
+        queryKey: ['documents', 'rating', docId],
+      });
+
       toast.success('Đánh giá tài liệu thành công!');
     },
     onError: (err: any) => {
@@ -127,19 +160,28 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   // Mutation: Add Comment
   const addCommentMutation = useMutation({
     mutationFn: async (content: string) => {
-      const res = await apiClient.post(`/documents/${docId}/comments`, { content });
+      const res = await apiClient.post(`/documents/${docId}/comments`, {
+        content,
+      });
       return normalizeDocumentComment(res.data);
     },
     onSuccess: (newComment) => {
       setCommentText('');
+
       queryClient.setQueryData(
         ['documents', 'comments', docId],
         (current: ReturnType<typeof normalizeDocumentComment>[] | undefined) => [
           newComment,
-          ...(current ?? []).filter((comment) => comment.id !== newComment.id),
-        ],
+          ...(current ?? []).filter(
+            (comment) => comment.id !== newComment.id
+          ),
+        ]
       );
-      queryClient.invalidateQueries({ queryKey: ['documents', 'comments', docId] });
+
+      queryClient.invalidateQueries({
+        queryKey: ['documents', 'comments', docId],
+      });
+
       toast.success('Gửi bình luận thành công!');
     },
     onError: (err: any) => {
@@ -150,16 +192,24 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   // Mutation: Delete Comment
   const deleteCommentMutation = useMutation({
     mutationFn: async (commentId: number) => {
-      await apiClient.delete(`/documents/${docId}/comments/${commentId}`);
+      await apiClient.delete(
+        `/documents/${docId}/comments/${commentId}`
+      );
       return commentId;
     },
     onSuccess: (deletedCommentId) => {
       queryClient.setQueryData(
         ['documents', 'comments', docId],
         (current: ReturnType<typeof normalizeDocumentComment>[] | undefined) =>
-          (current ?? []).filter((comment) => comment.id !== deletedCommentId),
+          (current ?? []).filter(
+            (comment) => comment.id !== deletedCommentId
+          )
       );
-      queryClient.invalidateQueries({ queryKey: ['documents', 'comments', docId] });
+
+      queryClient.invalidateQueries({
+        queryKey: ['documents', 'comments', docId],
+      });
+
       toast.success('Đã xóa bình luận.');
     },
     onError: (err: any) => {
@@ -167,29 +217,101 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     },
   });
 
+  // Open PDF reader
+  const handleOpenPdf = async () => {
+    try {
+      setIsPdfLoading(true);
+
+      const response = await apiClient.get(
+        `/documents/${docId}/view`
+      );
+
+      const viewUrl = response.data.url;
+
+      if (!viewUrl) {
+        throw new Error('Không nhận được URL xem PDF');
+      }
+
+      setPdfUrl(viewUrl);
+    } catch (error) {
+      console.error('Lỗi mở PDF:', error);
+      toast.error('Không thể mở tài liệu PDF');
+    } finally {
+      setIsPdfLoading(false);
+    }
+  };
+
+  // Close PDF reader
+  const handleClosePdf = () => {
+    setPdfUrl(null);
+  };
+
+  // Send comment
   const handleSendComment = (e: React.FormEvent) => {
     e.preventDefault();
+
     if (!commentText.trim()) return;
+
     addCommentMutation.mutate(commentText.trim());
   };
 
+  // Rate document
   const handleRate = (stars: number) => {
     rateMutation.mutate(stars);
   };
 
-  // Helper: check if file is PDF
-
+  // Loading state
   if (isDocLoading) {
     return (
       <Shell>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-6)' }}>
-          <div className="skeleton-shimmer" style={{ height: '40px', width: '40%' }} />
-          <div style={{ display: 'flex', gap: 'var(--spacing-6)', flexWrap: 'wrap' }}>
-            <div className="skeleton-shimmer" style={{ width: '220px', height: '300px', borderRadius: 'var(--radius-md)' }} />
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)' }}>
-              <div className="skeleton-shimmer" style={{ height: '32px', width: '80%' }} />
-              <div className="skeleton-shimmer" style={{ height: '24px', width: '30%' }} />
-              <div className="skeleton-shimmer" style={{ height: '80px', width: '100%' }} />
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--spacing-6)',
+          }}
+        >
+          <div
+            className="skeleton-shimmer"
+            style={{ height: '40px', width: '40%' }}
+          />
+
+          <div
+            style={{
+              display: 'flex',
+              gap: 'var(--spacing-6)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div
+              className="skeleton-shimmer"
+              style={{
+                width: '220px',
+                height: '300px',
+                borderRadius: 'var(--radius-md)',
+              }}
+            />
+
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 'var(--spacing-4)',
+              }}
+            >
+              <div
+                className="skeleton-shimmer"
+                style={{ height: '32px', width: '80%' }}
+              />
+              <div
+                className="skeleton-shimmer"
+                style={{ height: '24px', width: '30%' }}
+              />
+              <div
+                className="skeleton-shimmer"
+                style={{ height: '80px', width: '100%' }}
+              />
             </div>
           </div>
         </div>
@@ -197,6 +319,7 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     );
   }
 
+  // Error state
   if (docError || !document) {
     return (
       <Shell>
@@ -213,9 +336,20 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
 
   return (
     <Shell>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-6)' }}>
-        {/* Breadcrumb link */}
-        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-slate-400)' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--spacing-6)',
+        }}
+      >
+        {/* Breadcrumb */}
+        <div
+          style={{
+            fontSize: 'var(--text-xs)',
+            color: 'var(--color-slate-400)',
+          }}
+        >
           <Link to={returnPath} style={{ textDecoration: 'underline' }}>
             {returnLabel}
           </Link>{' '}
@@ -233,36 +367,167 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           }}
         >
           <div>
-            <h1 style={{ fontFamily: 'var(--font-editorial)', fontSize: 'clamp(1.5rem, 2.8vw, 2.1rem)', fontWeight: 700, color: 'var(--color-primary-950)', letterSpacing: '-0.015em' }}>
+            <h1
+              style={{
+                fontFamily: 'var(--font-editorial)',
+                fontSize: 'clamp(1.5rem, 2.8vw, 2.1rem)',
+                fontWeight: 700,
+                color: 'var(--color-primary-950)',
+                letterSpacing: '-0.015em',
+              }}
+            >
               {document.title}
             </h1>
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-500)', marginTop: '6px' }}>
-              Tác giả: <strong style={{ color: 'var(--color-slate-700)' }}>{document.author || 'Chưa rõ'}</strong> | Đăng tải bởi: {document.uploadedByName}
+
+            <p
+              style={{
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-slate-500)',
+                marginTop: '6px',
+              }}
+            >
+              Tác giả:{' '}
+              <strong style={{ color: 'var(--color-slate-700)' }}>
+                {document.author || 'Chưa rõ'}
+              </strong>{' '}
+              | Đăng tải bởi: {document.uploadedByName}
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 'var(--spacing-2)', flexWrap: 'wrap' }}>
+          {/* Header Actions */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 'var(--spacing-2)',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
             <Button
               variant="outline"
               onClick={() => favoriteMutation.mutate()}
               isLoading={favoriteMutation.isPending}
-              style={{ color: isFavorited ? 'var(--color-danger-600)' : '', borderColor: isFavorited ? 'var(--color-danger-500)' : '' }}
+              style={{
+                color: isFavorited ? 'var(--color-danger-600)' : '',
+                borderColor: isFavorited
+                  ? 'var(--color-danger-500)'
+                  : '',
+              }}
             >
-              <Heart size={16} fill={isFavorited ? 'var(--color-danger-600)' : 'transparent'} />
-              <span>{isFavorited ? 'Đã yêu thích' : 'Yêu thích'}</span>
+              <Heart
+                size={16}
+                fill={
+                  isFavorited
+                    ? 'var(--color-danger-600)'
+                    : 'transparent'
+                }
+              />
+              <span>
+                {isFavorited ? 'Đã yêu thích' : 'Yêu thích'}
+              </span>
             </Button>
-            
-            {/* Open PDF file in a new tab */}
-            <a href={document.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-md">
-              <Eye size={16} />
-              <span>Đọc ngay</span>
-            </a>
+
+            {/* Only show Read button when PDF is closed */}
+            {!pdfUrl && (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleOpenPdf}
+                isLoading={isPdfLoading}
+                disabled={isPdfLoading}
+              >
+                <Eye size={16} />
+                <span>
+                  {isPdfLoading ? 'Đang tải...' : 'Đọc ngay'}
+                </span>
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Main Document Details & Fallback Layout */}
-        <div style={{ display: 'flex', gap: 'var(--spacing-6)', flexWrap: 'wrap' }}>
-          {/* Cover image preview card */}
+        {/* PDF Reader */}
+        {pdfUrl && (
+          <div
+            style={{
+              marginTop: 'var(--spacing-2)',
+              border: '1px solid var(--color-slate-200)',
+              borderRadius: 'var(--radius-md)',
+              overflow: 'hidden',
+              backgroundColor: 'white',
+              boxShadow: 'var(--shadow-md)',
+            }}
+          >
+            {/* Reader Header */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '14px 20px',
+                backgroundColor: 'var(--color-primary-950)',
+                color: 'white',
+                gap: '12px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  minWidth: 0,
+                }}
+              >
+                <BookOpen size={20} />
+
+                <span
+                  style={{
+                    fontWeight: 600,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Đang đọc: {document.title}
+                </span>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleClosePdf}
+                style={{
+                  backgroundColor: 'transparent',
+                  color: 'white',
+                  borderColor: 'rgba(255,255,255,0.5)',
+                  flexShrink: 0,
+                }}
+              >
+                <X size={16} />
+                <span>Đóng tài liệu</span>
+              </Button>
+            </div>
+
+            {/* PDF Content */}
+            <div style={{ padding: '16px' }}>
+              <PdfReader
+                fileUrl={pdfUrl}
+                userName={user?.fullName}
+                userEmail={user?.email}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Main Document Details */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 'var(--spacing-6)',
+            flexWrap: 'wrap',
+          }}
+        >
+          {/* Cover Image */}
           <div
             style={{
               position: 'relative',
@@ -283,28 +548,71 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
               <img
                 src={document.coverUrl}
                 alt={document.title}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                }}
               />
             ) : (
-              <BookOpen size={64} style={{ color: 'var(--color-slate-300)' }} />
+              <BookOpen
+                size={64}
+                style={{ color: 'var(--color-slate-300)' }}
+              />
             )}
           </div>
 
-          {/* Metadata info */}
-          <div style={{ flex: 1, minWidth: '300px', display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)' }}>
+          {/* Metadata Info */}
+          <div
+            style={{
+              flex: 1,
+              minWidth: '300px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 'var(--spacing-4)',
+            }}
+          >
             <Card>
-              <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
-                <div style={{ display: 'flex', gap: 'var(--spacing-4)', flexWrap: 'wrap' }}>
-                  <Badge variant="primary">{document.categoryName}</Badge>
-                  <Badge variant="accent">{document.fileType || 'PDF'}</Badge>
-                  <Badge variant="info">{formatBytes(document.fileSize)}</Badge>
+              <CardBody
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 'var(--spacing-3)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 'var(--spacing-4)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <Badge variant="primary">
+                    {document.categoryName}
+                  </Badge>
+
+                  <Badge variant="accent">
+                    {document.fileType || 'PDF'}
+                  </Badge>
+
+                  <Badge variant="info">
+                    {formatBytes(document.fileSize)}
+                  </Badge>
                 </div>
 
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-600)', lineHeight: '1.6', margin: 0 }}>
-                  {document.description || 'Không có mô tả chi tiết cho tài liệu này.'}
+                <p
+                  style={{
+                    fontSize: 'var(--text-sm)',
+                    color: 'var(--color-slate-600)',
+                    lineHeight: '1.6',
+                    margin: 0,
+                  }}
+                >
+                  {document.description ||
+                    'Không có mô tả chi tiết cho tài liệu này.'}
                 </p>
 
-                {/* Info row */}
+                {/* Info Row */}
                 <div
                   style={{
                     display: 'flex',
@@ -314,49 +622,140 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                     flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'var(--spacing-2)',
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--color-slate-500)',
+                    }}
+                  >
                     <Eye size={16} />
-                    <span>Lượt xem: <strong>{document.viewCount}</strong></span>
+                    <span>
+                      Lượt xem: <strong>{document.viewCount}</strong>
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'var(--spacing-2)',
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--color-slate-500)',
+                    }}
+                  >
                     <Calendar size={16} />
-                    <span>Ngày đăng: <strong>{formatDate(document.createdAt)}</strong></span>
+                    <span>
+                      Ngày đăng:{' '}
+                      <strong>{formatDate(document.createdAt)}</strong>
+                    </span>
                   </div>
                 </div>
               </CardBody>
             </Card>
 
-            {/* Document rating stats */}
+            {/* Document Rating Stats */}
             <Card>
-              <CardBody style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-8)', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '100px' }}>
-                  <span style={{ fontSize: '32px', fontWeight: 800, color: 'var(--color-slate-800)', lineHeight: '1' }}>
+              <CardBody
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 'var(--spacing-8)',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    minWidth: '100px',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '32px',
+                      fontWeight: 800,
+                      color: 'var(--color-slate-800)',
+                      lineHeight: '1',
+                    }}
+                  >
                     {ratingStats?.averageRating?.toFixed(1) || '0.0'}
                   </span>
-                  <div style={{ display: 'flex', gap: '2px', margin: '4px 0' }}>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '2px',
+                      margin: '4px 0',
+                    }}
+                  >
                     {Array.from({ length: 5 }).map((_, i) => (
                       <Star
                         key={i}
                         size={14}
-                        fill={i < Math.round(ratingStats?.averageRating || 0) ? 'var(--color-warning-500)' : 'transparent'}
-                        color={i < Math.round(ratingStats?.averageRating || 0) ? 'var(--color-warning-500)' : 'var(--color-slate-300)'}
+                        fill={
+                          i < Math.round(ratingStats?.averageRating || 0)
+                            ? 'var(--color-warning-500)'
+                            : 'transparent'
+                        }
+                        color={
+                          i < Math.round(ratingStats?.averageRating || 0)
+                            ? 'var(--color-warning-500)'
+                            : 'var(--color-slate-300)'
+                        }
                       />
                     ))}
                   </div>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-slate-400)' }}>
+
+                  <span
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--color-slate-400)',
+                    }}
+                  >
                     ({ratingStats?.ratingCount || 0} lượt đánh giá)
                   </span>
                 </div>
 
-                {/* Rating interact tool */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--spacing-1)' }}>
-                  <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--color-slate-700)' }}>
-                    {ratingStats?.userRating ? 'Đánh giá của bạn' : 'Đánh giá tài liệu này'}
+                {/* Rating Interaction */}
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 'var(--spacing-1)',
+                  }}
+                >
+                  <h4
+                    style={{
+                      fontSize: 'var(--text-sm)',
+                      fontWeight: 700,
+                      color: 'var(--color-slate-700)',
+                    }}
+                  >
+                    {ratingStats?.userRating
+                      ? 'Đánh giá của bạn'
+                      : 'Đánh giá tài liệu này'}
                   </h4>
-                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '4px',
+                      alignItems: 'center',
+                    }}
+                  >
                     {Array.from({ length: 5 }).map((_, i) => {
                       const starValue = i + 1;
-                      const activeValue = hoverRating !== null ? hoverRating : (ratingStats?.userRating || 0);
+
+                      const activeValue =
+                        hoverRating !== null
+                          ? hoverRating
+                          : ratingStats?.userRating || 0;
+
                       const isGold = starValue <= activeValue;
 
                       return (
@@ -364,22 +763,43 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                           key={i}
                           type="button"
                           onClick={() => handleRate(starValue)}
-                          onMouseEnter={() => setHoverRating(starValue)}
+                          onMouseEnter={() =>
+                            setHoverRating(starValue)
+                          }
                           onMouseLeave={() => setHoverRating(null)}
-                          style={{ cursor: 'pointer', transition: 'transform 100ms' }}
+                          style={{
+                            cursor: 'pointer',
+                            transition: 'transform 100ms',
+                          }}
                           title={`Đánh giá ${starValue} sao`}
                         >
                           <Star
                             size={24}
-                            fill={isGold ? 'var(--color-warning-500)' : 'transparent'}
-                            color={isGold ? 'var(--color-warning-500)' : 'var(--color-slate-300)'}
+                            fill={
+                              isGold
+                                ? 'var(--color-warning-500)'
+                                : 'transparent'
+                            }
+                            color={
+                              isGold
+                                ? 'var(--color-warning-500)'
+                                : 'var(--color-slate-300)'
+                            }
                           />
                         </button>
                       );
                     })}
                   </div>
-                  <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-slate-400)', margin: 0 }}>
-                    Ý kiến của bạn giúp chúng tôi cải thiện chất lượng thư viện.
+
+                  <p
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--color-slate-400)',
+                      margin: 0,
+                    }}
+                  >
+                    Ý kiến của bạn giúp chúng tôi cải thiện chất lượng
+                    thư viện.
                   </p>
                 </div>
               </CardBody>
@@ -387,19 +807,56 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           </div>
         </div>
 
+        {/* Comments Section */}
         <div style={{ marginTop: 'var(--spacing-4)' }}>
-          {/* Comments section */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 'var(--spacing-4)',
+            }}
+          >
             <Card>
               <CardHeader>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <MessageSquare size={18} style={{ color: 'var(--color-primary-600)' }} />
-                  <h3 style={{ fontSize: 'var(--text-base)', margin: 0 }}>Thảo luận ({comments.length})</h3>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <MessageSquare
+                    size={18}
+                    style={{ color: 'var(--color-primary-600)' }}
+                  />
+
+                  <h3
+                    style={{
+                      fontSize: 'var(--text-base)',
+                      margin: 0,
+                    }}
+                  >
+                    Thảo luận ({comments.length})
+                  </h3>
                 </div>
               </CardHeader>
-              <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)' }}>
-                {/* Comment composer */}
-                <form onSubmit={handleSendComment} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-2)' }}>
+
+              <CardBody
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 'var(--spacing-4)',
+                }}
+              >
+                {/* Comment Composer */}
+                <form
+                  onSubmit={handleSendComment}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 'var(--spacing-2)',
+                  }}
+                >
                   <Textarea
                     placeholder="Chia sẻ ý kiến của bạn về tài liệu này..."
                     value={commentText}
@@ -407,8 +864,19 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                     disabled={addCommentMutation.isPending}
                     rows={3}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button type="submit" variant="primary" isLoading={addCommentMutation.isPending} disabled={!commentText.trim()}>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                    }}
+                  >
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      isLoading={addCommentMutation.isPending}
+                      disabled={!commentText.trim()}
+                    >
                       Gửi bình luận
                     </Button>
                   </div>
@@ -416,28 +884,76 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
 
                 {/* Comment List */}
                 {isCommentsLoading ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
-                    <div className="skeleton-shimmer" style={{ height: '50px', borderRadius: 'var(--radius-sm)' }} />
-                    <div className="skeleton-shimmer" style={{ height: '50px', borderRadius: 'var(--radius-sm)' }} />
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 'var(--spacing-3)',
+                    }}
+                  >
+                    <div
+                      className="skeleton-shimmer"
+                      style={{
+                        height: '50px',
+                        borderRadius: 'var(--radius-sm)',
+                      }}
+                    />
+
+                    <div
+                      className="skeleton-shimmer"
+                      style={{
+                        height: '50px',
+                        borderRadius: 'var(--radius-sm)',
+                      }}
+                    />
                   </div>
                 ) : isCommentsError ? (
-                  <div style={{ textAlign: 'center', padding: 'var(--spacing-6)', color: 'var(--color-danger-600)', fontSize: 'var(--text-xs)' }}>
-                    <p style={{ margin: '0 0 var(--spacing-2)' }}>Không thể tải các bình luận đã lưu.</p>
-                    <Button type="button" variant="outline" size="sm" onClick={() => refetchComments()}>
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      padding: 'var(--spacing-6)',
+                      color: 'var(--color-danger-600)',
+                      fontSize: 'var(--text-xs)',
+                    }}
+                  >
+                    <p style={{ margin: '0 0 var(--spacing-2)' }}>
+                      Không thể tải các bình luận đã lưu.
+                    </p>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refetchComments()}
+                    >
                       Thử tải lại
                     </Button>
                   </div>
                 ) : comments.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: 'var(--spacing-6)', color: 'var(--color-slate-400)', fontSize: 'var(--text-xs)' }}>
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      padding: 'var(--spacing-6)',
+                      color: 'var(--color-slate-400)',
+                      fontSize: 'var(--text-xs)',
+                    }}
+                  >
                     Chưa có bình luận nào. Hãy là người đầu tiên thảo luận!
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)', maxHeight: '380px', overflowY: 'auto', paddingRight: 'var(--spacing-2)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 'var(--spacing-4)',
+                      maxHeight: '380px',
+                      overflowY: 'auto',
+                      paddingRight: 'var(--spacing-2)',
+                    }}
+                  >
                     {comments.map((comm) => {
-                      // Ownership must be checked by the stable user id. The API
-                      // displays fullName as authorName, so comparing it with the
-                      // login username hides the delete action for most users.
                       const isOwner = user?.id === comm.userId;
+
                       return (
                         <div
                           key={comm.id}
@@ -450,22 +966,61 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                             borderRadius: 'var(--radius-sm)',
                           }}
                         >
-                          <Avatar fallback={comm.authorName} size={32} />
+                          <Avatar
+                            fallback={comm.authorName}
+                            size={32}
+                          />
+
                           <div style={{ flex: 1 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--spacing-3)' }}>
-                              <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-slate-700)' }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 'var(--spacing-3)',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 'var(--text-xs)',
+                                  fontWeight: 700,
+                                  color: 'var(--color-slate-700)',
+                                }}
+                              >
                                 {comm.authorName}
                               </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', flexShrink: 0 }}>
-                                <span style={{ fontSize: '10px', color: 'var(--color-slate-400)', whiteSpace: 'nowrap' }}>
-                                  {comm.createdAt ? new Date(comm.createdAt).toLocaleString('vi-VN') : ''}
+
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 'var(--spacing-2)',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: '10px',
+                                    color: 'var(--color-slate-400)',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {comm.createdAt
+                                    ? new Date(
+                                        comm.createdAt
+                                      ).toLocaleString('vi-VN')
+                                    : ''}
                                 </span>
 
-                                {/* Delete Comment (owner only) */}
+                                {/* Delete Comment: Owner Only */}
                                 {isOwner && (
                                   <button
                                     type="button"
-                                    onClick={() => deleteCommentMutation.mutate(comm.id)}
+                                    onClick={() =>
+                                      deleteCommentMutation.mutate(
+                                        comm.id
+                                      )
+                                    }
                                     style={{
                                       width: '28px',
                                       height: '28px',
@@ -475,26 +1030,44 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                                       flexShrink: 0,
                                       padding: 0,
                                       color: 'var(--color-danger-500)',
-                                      backgroundColor: 'var(--color-danger-50)',
-                                      border: '1px solid var(--color-danger-100)',
+                                      backgroundColor:
+                                        'var(--color-danger-50)',
+                                      border:
+                                        '1px solid var(--color-danger-100)',
                                       borderRadius: 'var(--radius-sm)',
-                                      cursor: deleteCommentMutation.isPending ? 'not-allowed' : 'pointer',
-                                      opacity: deleteCommentMutation.isPending ? 0.6 : 1,
+                                      cursor:
+                                        deleteCommentMutation.isPending
+                                          ? 'not-allowed'
+                                          : 'pointer',
+                                      opacity:
+                                        deleteCommentMutation.isPending
+                                          ? 0.6
+                                          : 1,
                                     }}
                                     title="Xóa bình luận"
                                     aria-label="Xóa bình luận"
-                                    disabled={deleteCommentMutation.isPending}
+                                    disabled={
+                                      deleteCommentMutation.isPending
+                                    }
                                   >
                                     <Trash2 size={14} />
                                   </button>
                                 )}
                               </div>
                             </div>
-                            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-600)', marginTop: '4px', margin: 0, wordBreak: 'break-word' }}>
+
+                            <p
+                              style={{
+                                fontSize: 'var(--text-sm)',
+                                color: 'var(--color-slate-600)',
+                                marginTop: '4px',
+                                margin: 0,
+                                wordBreak: 'break-word',
+                              }}
+                            >
                               {comm.content}
                             </p>
                           </div>
-
                         </div>
                       );
                     })}
@@ -505,7 +1078,6 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           </div>
         </div>
       </div>
-
     </Shell>
   );
 }

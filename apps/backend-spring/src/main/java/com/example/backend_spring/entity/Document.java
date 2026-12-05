@@ -73,6 +73,10 @@ public class Document {
 
     private String fileUrl;
 
+    // Object Key của file PDF trên Supabase Storage
+    @Column(name = "storage_key", length = 500)
+    private String storageKey;
+
     private String coverUrl;
 
     private String fileType;

@@ -45,6 +45,7 @@ public class DocumentService {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final AiService aiService;
+    private final SupabaseStorageService supabaseStorageService;
 
     private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
@@ -94,27 +95,168 @@ public class DocumentService {
         return toResponse(document);
     }
 
-    public DownloadedDocument downloadDocument(Long id) {
-        Document document = documentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+//    public DownloadedDocument downloadDocument(Long id) {
+//        Document document = documentRepository.findById(id)
+//                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+//
+//        if (document.getFileUrl() == null || !document.getFileUrl().startsWith("/uploads/")) {
+//            throw new ResourceNotFoundException("Không tìm thấy tệp tài liệu");
+//        }
+//
+//        Path uploadRoot = Path.of("uploads").toAbsolutePath().normalize();
+//        Path filePath = uploadRoot.resolve(document.getFileUrl().replaceFirst("^/uploads/", "")).normalize();
+//        if (!filePath.startsWith(uploadRoot) || !Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+//            throw new ResourceNotFoundException("Tệp tài liệu không còn tồn tại");
+//        }
+//
+//        document.setDownloadCount((document.getDownloadCount() == null ? 0 : document.getDownloadCount()) + 1);
+//        documentRepository.save(document);
+//
+//        String extension = getFileExtension(filePath.getFileName().toString());
+//        String fileName = document.getTitle().replaceAll("[\\\\/:*?\"<>|]", "_") + (extension.isBlank() ? "" : "." + extension);
+//        return new DownloadedDocument(filePath, fileName, document.getDownloadCount());
+//    }
 
-        if (document.getFileUrl() == null || !document.getFileUrl().startsWith("/uploads/")) {
+
+    public DownloadedDocument downloadDocument(Long id) {
+
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Không tìm thấy tài liệu"));
+
+        String fileName = document.getTitle()
+                .replaceAll("[\\\\/:*?\"<>|]", "_") + ".pdf";
+
+        // Trường hợp tài liệu mới lưu trên Supabase
+        if (document.getStorageKey() != null
+                && !document.getStorageKey().isBlank()) {
+
+            String downloadUrl = supabaseStorageService
+                    .generateDownloadUrl(document.getStorageKey(), fileName);
+
+            document.setDownloadCount(
+                    (document.getDownloadCount() == null
+                            ? 0 : document.getDownloadCount()) + 1
+            );
+
+            documentRepository.save(document);
+
+            return new DownloadedDocument(
+                    null,
+                    fileName,
+                    document.getDownloadCount(),
+                    downloadUrl
+            );
+        }
+
+        // Trường hợp tài liệu cũ vẫn lưu local
+        if (document.getFileUrl() == null
+                || !document.getFileUrl().startsWith("/uploads/")) {
             throw new ResourceNotFoundException("Không tìm thấy tệp tài liệu");
         }
 
         Path uploadRoot = Path.of("uploads").toAbsolutePath().normalize();
-        Path filePath = uploadRoot.resolve(document.getFileUrl().replaceFirst("^/uploads/", "")).normalize();
-        if (!filePath.startsWith(uploadRoot) || !Files.exists(filePath) || !Files.isRegularFile(filePath)) {
-            throw new ResourceNotFoundException("Tệp tài liệu không còn tồn tại");
+
+        Path filePath = uploadRoot.resolve(
+                document.getFileUrl().replaceFirst("^/uploads/", "")
+        ).normalize();
+
+        if (!filePath.startsWith(uploadRoot)
+                || !Files.exists(filePath)
+                || !Files.isRegularFile(filePath)) {
+            throw new ResourceNotFoundException(
+                    "Tệp tài liệu không còn tồn tại"
+            );
         }
 
-        document.setDownloadCount((document.getDownloadCount() == null ? 0 : document.getDownloadCount()) + 1);
+        document.setDownloadCount(
+                (document.getDownloadCount() == null
+                        ? 0 : document.getDownloadCount()) + 1
+        );
+
         documentRepository.save(document);
 
-        String extension = getFileExtension(filePath.getFileName().toString());
-        String fileName = document.getTitle().replaceAll("[\\\\/:*?\"<>|]", "_") + (extension.isBlank() ? "" : "." + extension);
-        return new DownloadedDocument(filePath, fileName, document.getDownloadCount());
+        return new DownloadedDocument(
+                filePath,
+                fileName,
+                document.getDownloadCount(),
+                null
+        );
     }
+
+    public String generateViewUrl(Long id, String username) {
+
+        // Xác nhận người dùng tồn tại
+        getUserByUsername(username);
+
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Không tìm thấy tài liệu"));
+
+        if (document.getStorageKey() == null
+                || document.getStorageKey().isBlank()) {
+            throw new ResourceNotFoundException(
+                    "Tài liệu này chưa được lưu trên Supabase");
+        }
+
+        return supabaseStorageService.generateViewUrl(
+                document.getStorageKey()
+        );
+    }
+
+
+//    public DocumentResponse createDocument(
+//            String title,
+//            String description,
+//            String author,
+//            Long categoryId,
+//            MultipartFile documentFile,
+//            MultipartFile thumbnailFile,
+//            String username) {
+//        if (documentFile == null || documentFile.isEmpty()) {
+//            throw new BadRequestException("Vui lòng chọn tệp tài liệu");
+//        }
+//
+//        User user = getAdminOrLibrarianByUsername(username);
+//
+//        Category category = categoryRepository.findById(categoryId)
+//                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
+//
+//        String documentUrl = saveFile(documentFile, "documents");
+//        String thumbnailUrl = null;
+//
+//        if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
+//            thumbnailUrl = saveFile(thumbnailFile, "thumbnails");
+//        }
+//
+//        String originalName = documentFile.getOriginalFilename();
+//        String fileType = getFileExtension(originalName);
+//
+//        Document document = Document.builder()
+//                .title(title)
+//                .description(description)
+//                .author(author)
+//                .category(category)
+//                .uploadedBy(user)
+//                .fileUrl(documentUrl)
+//                .coverUrl(thumbnailUrl)
+//                .fileType(fileType)
+//                .fileSize(documentFile.getSize())
+//                .viewCount(0)
+//                .downloadCount(0)
+//                .approved(true)
+//                .build();
+//
+//        Document savedDocument = documentRepository.save(document);
+//
+//        aiService.ingestDocument(
+//                savedDocument.getId(),
+//                savedDocument.getFileUrl(),
+//                savedDocument.getTitle());
+//
+//        return toResponse(savedDocument);
+//    }
+
 
     public DocumentResponse createDocument(
             String title,
@@ -124,49 +266,126 @@ public class DocumentService {
             MultipartFile documentFile,
             MultipartFile thumbnailFile,
             String username) {
+
         if (documentFile == null || documentFile.isEmpty()) {
             throw new BadRequestException("Vui lòng chọn tệp tài liệu");
         }
 
+        // Kiểm tra quyền người dùng
         User user = getAdminOrLibrarianByUsername(username);
 
         Category category = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
-
-        String documentUrl = saveFile(documentFile, "documents");
-        String thumbnailUrl = null;
-
-        if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
-            thumbnailUrl = saveFile(thumbnailFile, "thumbnails");
-        }
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Không tìm thấy danh mục"));
 
         String originalName = documentFile.getOriginalFilename();
         String fileType = getFileExtension(originalName);
 
-        Document document = Document.builder()
-                .title(title)
-                .description(description)
-                .author(author)
-                .category(category)
-                .uploadedBy(user)
-                .fileUrl(documentUrl)
-                .coverUrl(thumbnailUrl)
-                .fileType(fileType)
-                .fileSize(documentFile.getSize())
-                .viewCount(0)
-                .downloadCount(0)
-                .approved(true)
-                .build();
+        if (!"pdf".equalsIgnoreCase(fileType)) {
+            throw new BadRequestException("Chỉ chấp nhận file PDF");
+        }
 
-        Document savedDocument = documentRepository.save(document);
+        // Upload PDF lên Supabase
+        String storageKey;
 
-        aiService.ingestDocument(
-                savedDocument.getId(),
-                savedDocument.getFileUrl(),
-                savedDocument.getTitle());
+        try {
+            storageKey = supabaseStorageService.uploadPdf(documentFile);
+        } catch (IOException e) {
+            throw new RuntimeException(
+                    "Không thể upload PDF lên Supabase: " + e.getMessage(), e);
+        }
 
-        return toResponse(savedDocument);
+        String thumbnailUrl = null;
+
+        try {
+            // Thumbnail vẫn lưu local như thiết kế hiện tại
+            if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
+                thumbnailUrl = saveFile(thumbnailFile, "thumbnails");
+            }
+
+            Document document = Document.builder()
+                    .title(title)
+                    .description(description)
+                    .author(author)
+                    .category(category)
+                    .uploadedBy(user)
+                    .fileUrl("supabase://" + storageKey)
+                    .storageKey(storageKey)
+                    .coverUrl(thumbnailUrl)
+                    .fileType(fileType)
+                    .fileSize(documentFile.getSize())
+                    .viewCount(0)
+                    .downloadCount(0)
+                    .approved(true)
+                    .build();
+
+            Document savedDocument = documentRepository.save(document);
+
+            return toResponse(savedDocument);
+
+        } catch (Exception e) {
+            // Nếu lưu DB thất bại thì xóa file vừa upload
+            supabaseStorageService.deletePdf(storageKey);
+            throw e;
+        }
     }
+
+
+//    public DocumentResponse updateDocument(
+//            Long documentId,
+//            String title,
+//            String description,
+//            String author,
+//            Long categoryId,
+//            MultipartFile documentFile,
+//            MultipartFile thumbnailFile,
+//            String username) {
+//        getAdminOrLibrarianByUsername(username);
+//
+//        Document document = documentRepository.findById(documentId)
+//                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+//
+//        Category category = categoryRepository.findById(categoryId)
+//                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
+//
+//        boolean hasNewDocumentFile = documentFile != null && !documentFile.isEmpty();
+//
+//        document.setTitle(title);
+//        document.setDescription(description);
+//        document.setAuthor(author);
+//        document.setCategory(category);
+//
+//        if (hasNewDocumentFile) {
+//            deleteLocalFile(document.getFileUrl());
+//
+//            String documentUrl = saveFile(documentFile, "documents");
+//            String originalName = documentFile.getOriginalFilename();
+//            String fileType = getFileExtension(originalName);
+//
+//            document.setFileUrl(documentUrl);
+//            document.setFileType(fileType);
+//            document.setFileSize(documentFile.getSize());
+//        }
+//
+//        if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
+//            deleteLocalFile(document.getCoverUrl());
+//
+//            String thumbnailUrl = saveFile(thumbnailFile, "thumbnails");
+//            document.setCoverUrl(thumbnailUrl);
+//        }
+//
+//        Document updatedDocument = documentRepository.save(document);
+//
+//        // Luôn đồng bộ lại AI sau khi cập nhật tài liệu.
+//        // Nếu đổi file: AI sẽ thay chunk cũ bằng chunk mới theo fileUrl/source.
+//        // Nếu chỉ đổi title/description/category: AI cũng cập nhật lại metadata hiển thị.
+//        aiService.ingestDocument(
+//                updatedDocument.getId(),
+//                updatedDocument.getFileUrl(),
+//                updatedDocument.getTitle());
+//
+//        return toResponse(updatedDocument);
+//    }
 
     public DocumentResponse updateDocument(
             Long documentId,
@@ -177,51 +396,117 @@ public class DocumentService {
             MultipartFile documentFile,
             MultipartFile thumbnailFile,
             String username) {
+
         getAdminOrLibrarianByUsername(username);
 
         Document document = documentRepository.findById(documentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Không tìm thấy tài liệu"));
 
         Category category = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Không tìm thấy danh mục"));
 
-        boolean hasNewDocumentFile = documentFile != null && !documentFile.isEmpty();
+        String oldStorageKey = document.getStorageKey();
+        String oldFileUrl = document.getFileUrl();
 
-        document.setTitle(title);
-        document.setDescription(description);
-        document.setAuthor(author);
-        document.setCategory(category);
+        String newStorageKey = null;
+        String newThumbnailUrl = null;
 
+        boolean hasNewDocumentFile =
+                documentFile != null && !documentFile.isEmpty();
+
+        boolean hasNewThumbnail =
+                thumbnailFile != null && !thumbnailFile.isEmpty();
+
+        // Upload PDF mới lên Supabase nếu người dùng chọn file
         if (hasNewDocumentFile) {
-            deleteLocalFile(document.getFileUrl());
 
-            String documentUrl = saveFile(documentFile, "documents");
-            String originalName = documentFile.getOriginalFilename();
-            String fileType = getFileExtension(originalName);
+            String extension = getFileExtension(
+                    documentFile.getOriginalFilename());
 
-            document.setFileUrl(documentUrl);
-            document.setFileType(fileType);
-            document.setFileSize(documentFile.getSize());
+            if (!"pdf".equalsIgnoreCase(extension)) {
+                throw new BadRequestException("Chỉ chấp nhận file PDF");
+            }
+
+            try {
+                newStorageKey =
+                        supabaseStorageService.uploadPdf(documentFile);
+            } catch (IOException e) {
+                throw new RuntimeException(
+                        "Không thể upload PDF mới lên Supabase", e);
+            }
         }
 
-        if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
-            deleteLocalFile(document.getCoverUrl());
-
-            String thumbnailUrl = saveFile(thumbnailFile, "thumbnails");
-            document.setCoverUrl(thumbnailUrl);
+        // Lưu thumbnail mới nếu có
+        if (hasNewThumbnail) {
+            newThumbnailUrl = saveFile(thumbnailFile, "thumbnails");
         }
 
-        Document updatedDocument = documentRepository.save(document);
+        try {
+            document.setTitle(title);
+            document.setDescription(description);
+            document.setAuthor(author);
+            document.setCategory(category);
 
-        // Luôn đồng bộ lại AI sau khi cập nhật tài liệu.
-        // Nếu đổi file: AI sẽ thay chunk cũ bằng chunk mới theo fileUrl/source.
-        // Nếu chỉ đổi title/description/category: AI cũng cập nhật lại metadata hiển thị.
-        aiService.ingestDocument(
-                updatedDocument.getId(),
-                updatedDocument.getFileUrl(),
-                updatedDocument.getTitle());
+            if (hasNewDocumentFile) {
+                document.setStorageKey(newStorageKey);
+                document.setFileUrl("supabase://" + newStorageKey);
+                document.setFileType("pdf");
+                document.setFileSize(documentFile.getSize());
+            }
 
-        return toResponse(updatedDocument);
+            if (hasNewThumbnail) {
+                document.setCoverUrl(newThumbnailUrl);
+            }
+
+            Document updatedDocument =
+                    documentRepository.saveAndFlush(document);
+
+            // Đồng bộ lại AI
+            aiService.ingestDocument(
+                    updatedDocument.getId(),
+                    updatedDocument.getFileUrl(),
+                    updatedDocument.getTitle()
+            );
+
+            // Chỉ xóa PDF cũ sau khi cập nhật thành công
+            if (hasNewDocumentFile
+                    && oldStorageKey != null
+                    && !oldStorageKey.isBlank()) {
+
+                supabaseStorageService.deletePdf(oldStorageKey);
+            }
+
+            if (hasNewDocumentFile) {
+                deleteLocalFile(oldFileUrl);
+            }
+
+            if (hasNewThumbnail) {
+                // Không xóa thumbnail mới vừa lưu
+                // Xóa thumbnail cũ cần lưu URL cũ trước khi cập nhật
+            }
+
+            return toResponse(updatedDocument);
+
+        } catch (Exception e) {
+
+            // Nếu cập nhật thất bại, dọn file PDF mới
+            if (newStorageKey != null) {
+                try {
+                    supabaseStorageService.deletePdf(newStorageKey);
+                } catch (Exception deleteError) {
+                    log.error("Không thể dọn PDF mới: {}",
+                            deleteError.getMessage());
+                }
+            }
+
+            if (newThumbnailUrl != null) {
+                deleteLocalFile(newThumbnailUrl);
+            }
+
+            throw e;
+        }
     }
 
     public List<DocumentResponse> getFavorites(String username) {
@@ -268,28 +553,78 @@ public class DocumentService {
         return Map.of("message", "Đã xóa khỏi yêu thích");
     }
 
+//    public Map<String, Object> deleteDocument(Long documentId, String username) {
+//        getAdminOrLibrarianByUsername(username);
+//        Document document = documentRepository.findById(documentId)
+//                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+//
+//        List<DocumentFavorite> favorites = documentFavoriteRepository.findByDocumentId(documentId);
+//        documentFavoriteRepository.deleteAll(favorites);
+//
+//        List<DocumentComment> comments = documentCommentRepository.findByDocumentIdOrderByCreatedAtDesc(documentId);
+//        documentCommentRepository.deleteAll(comments);
+//
+//        List<DocumentRating> ratings = documentRatingRepository.findByDocumentId(documentId);
+//        documentRatingRepository.deleteAll(ratings);
+//
+//        deleteLocalFile(document.getFileUrl());
+//        deleteLocalFile(document.getCoverUrl());
+//
+//        // Đồng bộ AI: xóa toàn bộ vector/chunk liên quan đến tài liệu này.
+//        // Đặt trước khi xóa DB để nếu AI lỗi thì vẫn không làm hỏng thao tác xóa tài liệu.
+//        aiService.removeDocument(documentId);
+//
+//        documentRepository.delete(document);
+//
+//        return Map.of("message", "Đã xóa tài liệu thành công");
+//    }
+
     public Map<String, Object> deleteDocument(Long documentId, String username) {
+        // Kiểm tra quyền quản trị viên hoặc thủ thư
         getAdminOrLibrarianByUsername(username);
+
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
 
-        List<DocumentFavorite> favorites = documentFavoriteRepository.findByDocumentId(documentId);
+        // Lưu thông tin file trước khi xóa
+        String storageKey = document.getStorageKey();
+        String fileUrl = document.getFileUrl();
+        String coverUrl = document.getCoverUrl();
+
+        // Xóa dữ liệu liên quan
+        List<DocumentFavorite> favorites =
+                documentFavoriteRepository.findByDocumentId(documentId);
         documentFavoriteRepository.deleteAll(favorites);
 
-        List<DocumentComment> comments = documentCommentRepository.findByDocumentIdOrderByCreatedAtDesc(documentId);
+        List<DocumentComment> comments =
+                documentCommentRepository.findByDocumentIdOrderByCreatedAtDesc(documentId);
         documentCommentRepository.deleteAll(comments);
 
-        List<DocumentRating> ratings = documentRatingRepository.findByDocumentId(documentId);
+        List<DocumentRating> ratings =
+                documentRatingRepository.findByDocumentId(documentId);
         documentRatingRepository.deleteAll(ratings);
 
-        deleteLocalFile(document.getFileUrl());
-        deleteLocalFile(document.getCoverUrl());
-
-        // Đồng bộ AI: xóa toàn bộ vector/chunk liên quan đến tài liệu này.
-        // Đặt trước khi xóa DB để nếu AI lỗi thì vẫn không làm hỏng thao tác xóa tài liệu.
+        // Đồng bộ AI trước khi xóa DB
         aiService.removeDocument(documentId);
 
+        // Xóa tài liệu trong database
         documentRepository.delete(document);
+
+        // Xóa PDF trên Supabase hoặc máy chủ cũ
+        if (storageKey != null && !storageKey.isBlank()) {
+            try {
+                supabaseStorageService.deletePdf(storageKey);
+                log.info("Đã xóa PDF trên Supabase: {}", storageKey);
+            } catch (Exception e) {
+                log.error("Không thể xóa PDF trên Supabase: {}", storageKey, e);
+            }
+        } else {
+            // Hỗ trợ tài liệu cũ lưu trong thư mục uploads
+            deleteLocalFile(fileUrl);
+        }
+
+        // Ảnh bìa vẫn đang lưu cục bộ
+        deleteLocalFile(coverUrl);
 
         return Map.of("message", "Đã xóa tài liệu thành công");
     }
@@ -497,7 +832,12 @@ public class DocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
     }
 
-    public record DownloadedDocument(Path filePath, String fileName, Integer downloadCount) { }
+    public record DownloadedDocument(
+            Path filePath,
+            String fileName,
+            Integer downloadCount,
+            String downloadUrl
+    ) { }
 
     private User getAdminOrLibrarianByUsername(String username) {
         User user = getUserByUsername(username);
