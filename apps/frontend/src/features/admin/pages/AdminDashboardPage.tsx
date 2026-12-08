@@ -42,7 +42,6 @@ interface DocumentEngagement {
   id: number;
   title: string;
   viewCount: number;
-  downloadCount: number;
   categoryName: string;
 }
 

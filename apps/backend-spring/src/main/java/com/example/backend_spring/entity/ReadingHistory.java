@@ -1,19 +1,26 @@
 package com.example.backend_spring.entity;
 
-import com.example.backend_spring.enums.BorrowStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "document_borrows")
+@Table(
+        name = "reading_histories",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_reading_histories_user_document",
+                        columnNames = {"user_id", "document_id"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class DocumentBorrow {
+public class ReadingHistory {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -27,24 +34,20 @@ public class DocumentBorrow {
     @JoinColumn(name = "document_id", nullable = false)
     private Document document;
 
-    @Column(nullable = false)
-    private LocalDateTime borrowDate;
-
-    @Column(nullable = false)
-    private LocalDateTime dueDate;
-
-    private LocalDateTime returnDate;
-
     @Builder.Default
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private BorrowStatus status = BorrowStatus.BORROWED;
+    @Column(name = "last_page", nullable = false)
+    private Integer lastPage = 1;
 
-    @Column(length = 500)
-    private String note;
+    @Column(name = "total_pages")
+    private Integer totalPages;
 
+    @Column(name = "last_read_at", nullable = false)
+    private LocalDateTime lastReadAt;
+
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist
@@ -56,19 +59,19 @@ public class DocumentBorrow {
         if (this.updatedAt == null) {
             this.updatedAt = now;
         }
-        if (this.borrowDate == null) {
-            this.borrowDate = now;
+        if (this.lastReadAt == null) {
+            this.lastReadAt = now;
         }
-        if (this.dueDate == null) {
-            this.dueDate = now.plusDays(14);
-        }
-        if (this.status == null) {
-            this.status = BorrowStatus.BORROWED;
+        if (this.lastPage == null || this.lastPage < 1) {
+            this.lastPage = 1;
         }
     }
 
     @PreUpdate
     public void preUpdate() {
         this.updatedAt = LocalDateTime.now();
+        if (this.lastPage == null || this.lastPage < 1) {
+            this.lastPage = 1;
+        }
     }
 }

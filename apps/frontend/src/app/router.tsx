@@ -107,6 +107,7 @@ const HomePage = lazy(pageLoaders.home);
 const LibraryPage = lazy(pageLoaders.library);
 const DocumentDetailPage = lazy(pageLoaders.documentDetail);
 const FavoritesPage = lazy(pageLoaders.favorites);
+const ReadingHistoryPage = lazy(pageLoaders.readingHistory);
 const AiWorkspacePage = lazy(pageLoaders.ai);
 
 const NewsFeedPage = lazy(pageLoaders.news);
@@ -144,6 +145,7 @@ export const AppRouter: React.FC = () => {
         <Route path="/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
         <Route path="/library/:id" element={<ProtectedRoute><DocumentDetailPage /></ProtectedRoute>} />
         <Route path="/favorites" element={<ProtectedRoute><FavoritesPage /></ProtectedRoute>} />
+        <Route path="/reading-history" element={<ProtectedRoute><ReadingHistoryPage /></ProtectedRoute>} />
         <Route path="/ai" element={<ProtectedRoute><AiWorkspacePage /></ProtectedRoute>} />
 
         <Route path="/news" element={<ProtectedRoute><NewsFeedPage /></ProtectedRoute>} />

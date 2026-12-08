@@ -16,6 +16,7 @@ import com.example.backend_spring.repository.DocumentCommentRepository;
 import com.example.backend_spring.repository.DocumentFavoriteRepository;
 import com.example.backend_spring.repository.DocumentRatingRepository;
 import com.example.backend_spring.repository.DocumentRepository;
+import com.example.backend_spring.repository.ReadingHistoryRepository;
 import com.example.backend_spring.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,7 @@ public class DocumentService {
     private final DocumentFavoriteRepository documentFavoriteRepository;
     private final DocumentCommentRepository documentCommentRepository;
     private final DocumentRatingRepository documentRatingRepository;
+    private final ReadingHistoryRepository readingHistoryRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final AiService aiService;
@@ -108,12 +110,9 @@ public class DocumentService {
             throw new ResourceNotFoundException("Tệp tài liệu không còn tồn tại");
         }
 
-        document.setDownloadCount((document.getDownloadCount() == null ? 0 : document.getDownloadCount()) + 1);
-        documentRepository.save(document);
-
         String extension = getFileExtension(filePath.getFileName().toString());
         String fileName = document.getTitle().replaceAll("[\\\\/:*?\"<>|]", "_") + (extension.isBlank() ? "" : "." + extension);
-        return new DownloadedDocument(filePath, fileName, document.getDownloadCount());
+        return new DownloadedDocument(filePath, fileName);
     }
 
     public DocumentResponse createDocument(
@@ -154,7 +153,6 @@ public class DocumentService {
                 .fileType(fileType)
                 .fileSize(documentFile.getSize())
                 .viewCount(0)
-                .downloadCount(0)
                 .approved(true)
                 .build();
 
@@ -281,6 +279,8 @@ public class DocumentService {
 
         List<DocumentRating> ratings = documentRatingRepository.findByDocumentId(documentId);
         documentRatingRepository.deleteAll(ratings);
+
+        readingHistoryRepository.deleteAll(readingHistoryRepository.findByDocumentId(documentId));
 
         deleteLocalFile(document.getFileUrl());
         deleteLocalFile(document.getCoverUrl());
@@ -497,7 +497,7 @@ public class DocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
     }
 
-    public record DownloadedDocument(Path filePath, String fileName, Integer downloadCount) { }
+    public record DownloadedDocument(Path filePath, String fileName) { }
 
     private User getAdminOrLibrarianByUsername(String username) {
         User user = getUserByUsername(username);
@@ -643,8 +643,6 @@ public class DocumentService {
                 .FileSize(document.getFileSize())
                 .viewCount(document.getViewCount())
                 .ViewCount(document.getViewCount())
-                .downloadCount(document.getDownloadCount())
-                .DownloadCount(document.getDownloadCount())
                 .categoryId(categoryId)
                 .CategoryID(categoryId)
                 .categoryName(categoryName)

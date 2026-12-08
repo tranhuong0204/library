@@ -62,9 +62,6 @@ public class AnalyticsController {
         long totalViews = documents.stream()
                 .mapToLong(document -> safeInt(document.getViewCount()))
                 .sum();
-        long totalDownloads = documents.stream()
-                .mapToLong(document -> safeInt(document.getDownloadCount()))
-                .sum();
 
         Map<String, Object> counts = new HashMap<>();
         counts.put("users", totalUsers);
@@ -77,7 +74,6 @@ public class AnalyticsController {
         counts.put("conversations", totalAiConversations);
         counts.put("aiMessages", totalAiMessages);
         counts.put("views", totalViews);
-        counts.put("downloads", totalDownloads);
 
         Map<String, Object> response = new HashMap<>();
         response.put("counts", counts);
@@ -86,7 +82,6 @@ public class AnalyticsController {
         response.put("totalForumPosts", 0L);
         response.put("totalGroups", 0L);
         response.put("totalViews", totalViews);
-        response.put("totalDownloads", totalDownloads);
         response.put("totalAiConversations", totalAiConversations);
         response.put("totalAiMessages", totalAiMessages);
         response.put("recentDocuments", documents.stream()
@@ -177,7 +172,7 @@ public class AnalyticsController {
     }
 
     private int documentInteractionCount(Document document) {
-        return safeInt(document.getViewCount()) + safeInt(document.getDownloadCount());
+        return safeInt(document.getViewCount());
     }
 
     private Map<String, Object> toDocumentMap(Document document) {
@@ -193,8 +188,6 @@ public class AnalyticsController {
         item.put("FileType", document.getFileType());
         item.put("viewCount", safeInt(document.getViewCount()));
         item.put("ViewCount", safeInt(document.getViewCount()));
-        item.put("downloadCount", safeInt(document.getDownloadCount()));
-        item.put("DownloadCount", safeInt(document.getDownloadCount()));
         item.put("interactions", documentInteractionCount(document));
         item.put("createdAt", document.getCreatedAt());
         item.put("CreatedAt", document.getCreatedAt());

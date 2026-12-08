@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Bell, BookOpen, ChevronRight, Heart, Home, LayoutDashboard, LogOut,
+  Bell, BookOpen, ChevronRight, Heart, History, Home, LayoutDashboard, LogOut,
   Menu, MessageSquareCode, Newspaper, Search,
   Sparkles, User as UserIcon, X,
 } from 'lucide-react';
@@ -21,6 +21,7 @@ const navigationItems = [
   { label: 'Trang chủ', path: '/', icon: Home, end: true },
   { label: 'Thư viện tài liệu', path: '/library', icon: BookOpen },
   { label: 'Tài liệu yêu thích', path: '/favorites', icon: Heart },
+  { label: 'Lịch sử đọc', path: '/reading-history', icon: History },
   { label: 'AI Workspace', path: '/ai', icon: MessageSquareCode },
   { label: 'Tin tức', path: '/news', icon: Newspaper },
   { label: 'Thông báo', path: '/notifications', icon: Bell },

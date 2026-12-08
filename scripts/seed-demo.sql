@@ -71,7 +71,6 @@ CREATE TEMPORARY TABLE demo_documents (
     cover_url VARCHAR(255),
     file_size BIGINT,
     view_count INT,
-    download_count INT,
     category_name VARCHAR(150),
     days_ago INT
 );
@@ -81,68 +80,68 @@ INSERT INTO demo_documents VALUES
  'Giáo trình thực hành Python qua 12 chương, từ cú pháp nền tảng đến lập trình hướng đối tượng và xây dựng API.',
  'https://docs.python.org/3/tutorial/',
  'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=600&q=80',
- 6842100, 1248, 386, 'Công nghệ thông tin', 74),
+ 6842100, 1248, 'Công nghệ thông tin', 74),
 ('Clean Code - Cẩm nang viết mã dễ bảo trì', 'Robert C. Martin',
  'Tài liệu nhập môn về quy tắc đặt tên, tổ chức hàm, kiểm thử và tái cấu trúc mã nguồn trong dự án thực tế.',
  'https://github.com/ryanmcdermott/clean-code-javascript',
  'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=600&q=80',
- 4938700, 986, 312, 'Công nghệ thông tin', 62),
+ 4938700, 986, 'Công nghệ thông tin', 62),
 ('Cấu trúc dữ liệu và giải thuật thực hành', 'Lê Minh Hoàng',
  'Tổng hợp cấu trúc dữ liệu cốt lõi, kỹ thuật phân tích độ phức tạp và hơn 80 bài tập có hướng dẫn.',
  'https://cp-algorithms.com/',
  'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=600&q=80',
- 8124000, 1534, 477, 'Công nghệ thông tin', 57),
+ 8124000, 1534, 'Công nghệ thông tin', 57),
 ('Attention Is All You Need', 'Ashish Vaswani và cộng sự',
  'Bài báo nền tảng giới thiệu kiến trúc Transformer, cơ chế self-attention và kết quả thực nghiệm trên dịch máy.',
  'https://arxiv.org/pdf/1706.03762.pdf',
  'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=600&q=80',
- 2201300, 2315, 804, 'AI & Khoa học dữ liệu', 52),
+ 2201300, 2315, 'AI & Khoa học dữ liệu', 52),
 ('Nhập môn Machine Learning với Scikit-learn', 'Nguyễn Thanh Tùng',
  'Hướng dẫn xây dựng pipeline dữ liệu, huấn luyện, đánh giá và triển khai các mô hình Machine Learning phổ biến.',
  'https://scikit-learn.org/stable/user_guide.html',
  'https://images.unsplash.com/photo-1555949963-ff9fe0c870eb?auto=format&fit=crop&w=600&q=80',
- 7568200, 1872, 621, 'AI & Khoa học dữ liệu', 46),
+ 7568200, 1872, 'AI & Khoa học dữ liệu', 46),
 ('Deep Learning Foundations', 'Ian Goodfellow, Yoshua Bengio và Aaron Courville',
  'Nền tảng toán học, mạng neural, tối ưu hóa và các kiến trúc học sâu hiện đại dành cho người mới bắt đầu.',
  'https://www.deeplearningbook.org/',
  'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&w=600&q=80',
- 12480600, 1657, 533, 'AI & Khoa học dữ liệu', 41),
+ 12480600, 1657, 'AI & Khoa học dữ liệu', 41),
 ('Kinh tế học vi mô ứng dụng', 'Robert Pindyck và Daniel Rubinfeld',
  'Các nguyên lý cung cầu, hành vi người tiêu dùng, cấu trúc thị trường và tình huống ứng dụng tại doanh nghiệp.',
  'https://openstax.org/details/books/principles-microeconomics-3e',
  'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=600&q=80',
- 9483100, 743, 195, 'Kinh tế & Quản trị', 39),
+ 9483100, 743, 'Kinh tế & Quản trị', 39),
 ('Quản trị dự án hiện đại theo Agile', 'PMI Vietnam',
  'Tài liệu thực hành lập kế hoạch, quản trị rủi ro, Scrum, Kanban và đo lường hiệu quả nhóm dự án.',
  'https://www.scrumguides.org/scrum-guide.html',
  'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=600&q=80',
- 5142900, 892, 267, 'Kinh tế & Quản trị', 32),
+ 5142900, 892, 'Kinh tế & Quản trị', 32),
 ('English for Academic Purposes', 'Cambridge Learning Team',
  'Rèn luyện từ vựng, đọc hiểu, thuyết trình và kỹ năng viết trong môi trường đại học bằng bài tập theo chủ đề.',
  'https://www.cambridgeenglish.org/learning-english/',
  'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?auto=format&fit=crop&w=600&q=80',
- 6217800, 1195, 348, 'Ngoại ngữ', 29),
+ 6217800, 1195, 'Ngoại ngữ', 29),
 ('IELTS Academic Writing Handbook', 'British Council',
  'Chiến lược phân tích đề, xây dựng luận điểm và bộ bài mẫu cho Writing Task 1 và Task 2.',
  'https://takeielts.britishcouncil.org/take-ielts/prepare',
  'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=600&q=80',
- 4387600, 1386, 429, 'Ngoại ngữ', 24),
+ 4387600, 1386, 'Ngoại ngữ', 24),
 ('Phương pháp nghiên cứu khoa học', 'Vũ Cao Đàm',
  'Hướng dẫn xác định câu hỏi nghiên cứu, thiết kế phương pháp, phân tích dữ liệu và trình bày báo cáo khoa học.',
  'https://open.umn.edu/opentextbooks/textbooks/research-methods-in-psychology',
  'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&w=600&q=80',
- 7031500, 1014, 289, 'Kỹ năng học thuật', 18),
+ 7031500, 1014, 'Kỹ năng học thuật', 18),
 ('Vật lý đại cương: Cơ học và Nhiệt học', 'Halliday, Resnick và Walker',
  'Giáo trình nền tảng về động học, định luật Newton, năng lượng, dao động và nhiệt động lực học.',
  'https://openstax.org/details/books/university-physics-volume-1',
  'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=600&q=80',
- 11236500, 674, 178, 'Khoa học & Kỹ thuật', 12);
+ 11236500, 674, 'Khoa học & Kỹ thuật', 12);
 
 INSERT INTO documents
     (title, author, description, file_url, cover_url, file_type, file_size,
-     view_count, download_count, approved, created_at, category_id, uploaded_by)
+     view_count, approved, created_at, category_id, uploaded_by)
 SELECT d.title, d.author, d.description, d.file_url, d.cover_url, 'application/pdf', d.file_size,
-       d.view_count, d.download_count, b'1', DATE_SUB(NOW(), INTERVAL d.days_ago DAY),
+       d.view_count, b'1', DATE_SUB(NOW(), INTERVAL d.days_ago DAY),
        c.id, @admin_id
 FROM demo_documents d
 JOIN categories c ON c.name = d.category_name
@@ -481,27 +480,23 @@ UPDATE news SET view_count = GREATEST(COALESCE(view_count, 0), 2156) WHERE id = 
 UPDATE news SET view_count = GREATEST(COALESCE(view_count, 0), 1673) WHERE id = 5;
 UPDATE news SET view_count = GREATEST(COALESCE(view_count, 0), 788) WHERE id = 6;
 UPDATE news SET view_count = GREATEST(COALESCE(view_count, 0), 542) WHERE id = 7;
--- Demo data for document_copyrights and document_borrows
+-- Demo data for document_copyrights and reading_histories
 INSERT IGNORE INTO document_copyrights (document_id, copyright_owner, author, license_type, certificate_number, registration_date, terms, created_at, updated_at)
 SELECT d.id, 'Nhà xuất bản Đại học Quốc gia', d.author, d.license_type, CONCAT('VN-COPYRIGHT-', LPAD(d.id, 4, '0')), DATE_SUB(NOW(), INTERVAL 60 DAY),
        'Bản quyền thuộc tác giả và đơn vị xuất bản. Được phép sử dụng phục vụ mục đích học tập và nghiên cứu.', NOW(), NOW()
 FROM documents d;
 
-INSERT IGNORE INTO document_borrows (user_id, document_id, borrow_date, due_date, return_date, status, note, created_at, updated_at)
-SELECT u.id, d.id, DATE_SUB(NOW(), INTERVAL 5 DAY), DATE_ADD(NOW(), INTERVAL 9 DAY), NULL, 'BORROWED', 'Mượn tài liệu nghiên cứu chuyên ngành', DATE_SUB(NOW(), INTERVAL 5 DAY), NOW()
+INSERT IGNORE INTO reading_histories (user_id, document_id, last_page, total_pages, last_read_at, created_at, updated_at)
+SELECT u.id, d.id, 5, 20, DATE_SUB(NOW(), INTERVAL 2 HOUR), DATE_SUB(NOW(), INTERVAL 2 DAY), NOW()
 FROM users u
 JOIN documents d ON d.id = 1
 WHERE u.username = 'user_demo';
 
-INSERT IGNORE INTO document_borrows (user_id, document_id, borrow_date, due_date, return_date, status, note, created_at, updated_at)
-SELECT u.id, d.id, DATE_SUB(NOW(), INTERVAL 20 DAY), DATE_SUB(NOW(), INTERVAL 6 DAY), DATE_SUB(NOW(), INTERVAL 7 DAY), 'RETURNED', 'Đã trả đúng hạn, sách còn nguyên vẹn', DATE_SUB(NOW(), INTERVAL 20 DAY), NOW()
+INSERT IGNORE INTO reading_histories (user_id, document_id, last_page, total_pages, last_read_at, created_at, updated_at)
+SELECT u.id, d.id, 12, 30, DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY), NOW()
 FROM users u
 JOIN documents d ON d.id = 2
 WHERE u.username = 'lan_anh';
-
-UPDATE documents SET total_copies = 10, available_copies = 8 WHERE id = 1;
-UPDATE documents SET total_copies = 5, available_copies = 5 WHERE id = 2;
-UPDATE documents SET total_copies = 15, available_copies = 12 WHERE id > 2;
 
 DROP TEMPORARY TABLE IF EXISTS demo_documents;
 DROP TEMPORARY TABLE IF EXISTS demo_ratings;

@@ -2,6 +2,7 @@ import type {
   User,
   Category,
   DocumentItem,
+  ReadingHistoryItem,
   DocumentComment,
   DocumentRating,
   ForumCategory,
@@ -81,12 +82,52 @@ export function normalizeDocument(raw: any): DocumentItem {
     fileType: raw.fileType ?? raw.FileType ?? 'PDF',
     fileSize: raw.fileSize ?? raw.FileSize ?? 0,
     viewCount: raw.viewCount ?? raw.ViewCount ?? 0,
-    downloadCount: raw.downloadCount ?? raw.DownloadCount ?? 0,
     categoryId: raw.categoryId ?? raw.CategoryID ?? 0,
     categoryName: raw.categoryName ?? raw.CategoryName ?? '',
     uploadedByName: raw.uploadedByName ?? raw.UploadedByName ?? '',
     createdAt: raw.createdAt ?? raw.CreatedAt ?? ''
   };
+}
+
+export function normalizeReadingHistory(raw: any): ReadingHistoryItem {
+  if (!raw) throw new Error('Cannot normalize empty reading history');
+  const lastPage = Math.max(1, Number(raw.lastPage ?? raw.LastPage ?? 1) || 1);
+  const rawTotalPages = raw.totalPages ?? raw.TotalPages;
+  const totalPages = rawTotalPages === null || rawTotalPages === undefined
+    ? null
+    : Math.max(1, Number(rawTotalPages) || 1);
+  const computedPercent = totalPages
+    ? Math.min(100, Math.round((lastPage * 100) / totalPages))
+    : 0;
+
+  return {
+    id: raw.id ?? null,
+    exists: Boolean(raw.exists ?? raw.id !== null),
+    documentId: raw.documentId ?? raw.DocumentID ?? 0,
+    title: raw.title ?? raw.Title ?? '',
+    author: raw.author ?? raw.Author ?? '',
+    coverUrl: resolveAssetUrl(raw.coverUrl ?? raw.CoverUrl),
+    fileUrl: resolveAssetUrl(raw.fileUrl ?? raw.FileUrl),
+    fileType: raw.fileType ?? raw.FileType ?? 'PDF',
+    categoryId: raw.categoryId ?? raw.CategoryID ?? 0,
+    categoryName: raw.categoryName ?? raw.CategoryName ?? '',
+    lastPage,
+    totalPages,
+    progressPercent: raw.progressPercent ?? computedPercent,
+    lastReadAt: raw.lastReadAt ?? null,
+    createdAt: raw.createdAt ?? null,
+    updatedAt: raw.updatedAt ?? null,
+  };
+}
+
+export function buildDocumentReadUrl(fileUrl: string, lastPage?: number | null): string {
+  if (!fileUrl) return '';
+  const page = typeof lastPage === 'number' && Number.isFinite(lastPage) ? Math.floor(lastPage) : 1;
+  if (page <= 1) {
+    return fileUrl;
+  }
+  const baseUrl = fileUrl.split('#')[0];
+  return `${baseUrl}#page=${page}`;
 }
 
 export function normalizeDocumentComment(raw: any): DocumentComment {

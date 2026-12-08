@@ -38,9 +38,6 @@ public class DocumentResponse {
     private Integer viewCount;
     private Integer ViewCount;
 
-    private Integer downloadCount;
-    private Integer DownloadCount;
-
     private Long categoryId;
     private Long CategoryID;
 

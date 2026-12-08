@@ -45,6 +45,10 @@ public class AdminUserDeletionService {
                 delete from DocumentRating r
                 where r.user.id = :userId or r.document.uploadedBy.id = :userId
                 """, userId);
+        execute("""
+                delete from ReadingHistory h
+                where h.user.id = :userId or h.document.uploadedBy.id = :userId
+                """, userId);
         execute("delete from Document d where d.uploadedBy.id = :userId", userId);
 
         execute("delete from Notification n where n.user.id = :userId", userId);

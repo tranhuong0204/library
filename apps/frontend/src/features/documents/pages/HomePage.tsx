@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Eye,
   FileText,
+  History,
   Quote,
   ShieldCheck,
   Sparkles,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
-import { normalizeDocument, normalizeNews } from '@/lib/normalizers';
+import { normalizeDocument, normalizeNews, normalizeReadingHistory } from '@/lib/normalizers';
 import { formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -40,7 +41,17 @@ export default function HomePage() {
     },
   });
 
+  const { data: readingHistory = [] } = useQuery({
+    queryKey: ['reading-history', 'list'],
+    queryFn: async () => {
+      const response = await apiClient.get('/reading-history');
+      return (Array.isArray(response.data) ? response.data : []).map(normalizeReadingHistory);
+    },
+    enabled: !!user,
+  });
+
   const latestNews = newsList.slice(0, 4);
+  const recentReading = readingHistory.slice(0, 4);
   const popularDocs = [...documents]
     .sort((a, b) => b.viewCount - a.viewCount)
     .slice(0, 4);
@@ -141,6 +152,56 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+
+        {recentReading.length > 0 && (
+          <section className="home-panel" aria-labelledby="continue-reading-heading">
+            <div className="home-panel-heading">
+              <div>
+                <span className="panel-icon"><History size={18} /></span>
+                <div><small>Đang đọc dở</small><h2 id="continue-reading-heading">Tiếp tục đọc</h2></div>
+              </div>
+              <Button variant="text" size="sm" onClick={() => navigate('/reading-history')}>
+                Lịch sử đọc <ArrowRight size={14} />
+              </Button>
+            </div>
+            <div className="home-document-list">
+              {recentReading.map((item) => (
+                <button
+                  key={item.documentId}
+                  className="home-document-item"
+                  onClick={() => navigate(`/library/${item.documentId}?resume=1`)}
+                >
+                  {item.coverUrl ? (
+                    <img src={item.coverUrl} alt="" />
+                  ) : (
+                    <span className="home-document-cover"><FileText size={18} /></span>
+                  )}
+                  <span className="home-document-copy">
+                    <strong>{item.title}</strong>
+                    <small>
+                      {item.author || 'Chưa rõ tác giả'} ·{' '}
+                      {item.totalPages
+                        ? `Trang ${item.lastPage} / ${item.totalPages}`
+                        : `Trang ${item.lastPage}`}
+                    </small>
+                    {item.totalPages ? (
+                      <span className="progress-bar" style={{ display: 'block', marginTop: '6px' }}>
+                        <span
+                          className="progress-value"
+                          style={{
+                            display: 'block',
+                            width: `${Math.min(100, Math.max(0, item.progressPercent))}%`,
+                          }}
+                        />
+                      </span>
+                    ) : null}
+                  </span>
+                  <ArrowRight className="home-row-arrow" size={16} />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="home-insights-grid" aria-label="Nội dung mới nhất">
           <div className="home-panel">

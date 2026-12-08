@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDocumentReadUrl,
   normalizeDocument,
   normalizeDocumentComment,
   normalizeDocumentRating,
   normalizeGroupChat,
+  normalizeReadingHistory,
   normalizeUser,
   resolveAssetUrl,
 } from './index';
@@ -36,12 +38,45 @@ describe('API response normalizers', () => {
       DocumentID: 9,
       Title: 'Test',
       ViewCount: 0,
-      DownloadCount: 0,
     })).toMatchObject({
       id: 9,
       viewCount: 0,
-      downloadCount: 0,
     });
+  });
+
+  it('normalizes reading history entries and builds resume page URLs', () => {
+    expect(normalizeReadingHistory({
+      id: 3,
+      exists: true,
+      documentId: 12,
+      title: 'Spring Boot Guide',
+      coverUrl: '/uploads/thumbnails/cover.png',
+      fileUrl: '/uploads/documents/book.pdf',
+      lastPage: 7,
+      totalPages: 28,
+      progressPercent: 25,
+      lastReadAt: '2026-12-07T00:00:00',
+    })).toMatchObject({
+      id: 3,
+      exists: true,
+      documentId: 12,
+      coverUrl: 'http://localhost:8080/uploads/thumbnails/cover.png',
+      fileUrl: 'http://localhost:8080/uploads/documents/book.pdf',
+      lastPage: 7,
+      totalPages: 28,
+      progressPercent: 25,
+    });
+
+    expect(buildDocumentReadUrl('http://localhost:8080/uploads/book.pdf', 1)).toBe(
+      'http://localhost:8080/uploads/book.pdf',
+    );
+    expect(buildDocumentReadUrl('http://localhost:8080/uploads/book.pdf', 14)).toBe(
+      'http://localhost:8080/uploads/book.pdf#page=14',
+    );
+    expect(buildDocumentReadUrl('http://localhost:8080/uploads/book.pdf#page=2', 9)).toBe(
+      'http://localhost:8080/uploads/book.pdf#page=9',
+    );
+    expect(buildDocumentReadUrl('', 5)).toBe('');
   });
 
   it('unwraps a newly created document comment', () => {

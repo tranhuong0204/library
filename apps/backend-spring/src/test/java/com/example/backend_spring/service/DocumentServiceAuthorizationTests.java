@@ -8,6 +8,7 @@ import com.example.backend_spring.repository.DocumentCommentRepository;
 import com.example.backend_spring.repository.DocumentFavoriteRepository;
 import com.example.backend_spring.repository.DocumentRatingRepository;
 import com.example.backend_spring.repository.DocumentRepository;
+import com.example.backend_spring.repository.ReadingHistoryRepository;
 import com.example.backend_spring.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ class DocumentServiceAuthorizationTests {
                 mock(DocumentFavoriteRepository.class),
                 mock(DocumentCommentRepository.class),
                 mock(DocumentRatingRepository.class),
+                mock(ReadingHistoryRepository.class),
                 userRepository,
                 mock(CategoryRepository.class),
                 mock(AiService.class)

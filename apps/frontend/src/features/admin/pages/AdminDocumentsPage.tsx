@@ -39,7 +39,6 @@ interface DocumentDto {
   fileSize: number;
   fileType: string;
   viewCount: number;
-  downloadCount: number;
   createdAt: string;
 }
 

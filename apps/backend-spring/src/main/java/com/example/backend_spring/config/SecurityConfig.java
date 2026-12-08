@@ -52,7 +52,7 @@ public class SecurityConfig {
                             .map(String::trim).filter(origin -> !origin.isEmpty()).toList());
                     config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
                     config.setAllowedHeaders(List.of("*"));
-                    config.setExposedHeaders(List.of("X-Download-Count", "Content-Disposition"));
+                    config.setExposedHeaders(List.of("Content-Disposition"));
                     config.setAllowCredentials(true);
                     return config;
                 }))

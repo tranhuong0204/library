@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
-import { normalizeDocument, normalizeCategory } from '@/lib/normalizers';
+import { normalizeDocument, normalizeCategory, normalizeReadingHistory } from '@/lib/normalizers';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Card, CardBody } from '@/components/ui/Card';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { Badge } from '@/components/ui/Badge';
-import { Eye, BookOpen, LayoutGrid, List as ListIcon, Calendar, ArrowUpDown, SlidersHorizontal } from 'lucide-react';
+import { Eye, BookOpen, History, LayoutGrid, List as ListIcon, Calendar, ArrowUpDown, SlidersHorizontal } from 'lucide-react';
+import type { ReadingHistoryItem } from '@/types';
 
 export default function LibraryPage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -45,6 +48,20 @@ export default function LibraryPage() {
     },
     placeholderData: (previousData) => previousData,
   });
+
+  const { data: readingHistory = [] } = useQuery<ReadingHistoryItem[]>({
+    queryKey: ['reading-history', 'list'],
+    queryFn: async () => {
+      const res = await apiClient.get('/reading-history');
+      return (Array.isArray(res.data) ? res.data : []).map(normalizeReadingHistory);
+    },
+    enabled: !!user,
+  });
+
+  const readingMap = useMemo(
+    () => new Map(readingHistory.map((item) => [item.documentId, item])),
+    [readingHistory],
+  );
 
   const filteredDocuments = useMemo(() => [...rawDocuments].sort((a, b) => {
       if (sortBy === 'title') {
@@ -231,12 +248,14 @@ export default function LibraryPage() {
         ) : viewMode === 'grid' ? (
           /* Grid View Layout */
           <div className="grid-responsive-cards">
-            {filteredDocuments.map((doc) => (
+            {filteredDocuments.map((doc) => {
+              const readingItem = readingMap.get(doc.id);
+              return (
               <Card
                 key={doc.id}
                 hoverable
                 className="library-document-card"
-                onClick={() => navigate(`/library/${doc.id}`)}
+                onClick={() => navigate(readingItem ? `/library/${doc.id}?resume=1` : `/library/${doc.id}`)}
                 style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', height: '100%' }}
               >
                 {/* Document Cover or Fallback */}
@@ -259,6 +278,15 @@ export default function LibraryPage() {
                     />
                   ) : (
                     <BookOpen size={48} style={{ color: 'var(--color-slate-300)' }} />
+                  )}
+                  {readingItem && (
+                    <Badge
+                      variant="accent"
+                      style={{ position: 'absolute', top: '8px', left: '8px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
+                      <History size={11} />
+                      <span>Đang đọc · Tr.{readingItem.lastPage}</span>
+                    </Badge>
                   )}
                   <Badge
                     variant="primary"
@@ -314,16 +342,19 @@ export default function LibraryPage() {
                   </div>
                 </CardBody>
               </Card>
-            ))}
+              );
+            })}
           </div>
         ) : (
           /* List View Layout */
           <div className="library-document-list">
-            {filteredDocuments.map((doc) => (
+            {filteredDocuments.map((doc) => {
+              const readingItem = readingMap.get(doc.id);
+              return (
               <Card
                 key={doc.id}
                 hoverable
-                onClick={() => navigate(`/library/${doc.id}`)}
+                onClick={() => navigate(readingItem ? `/library/${doc.id}?resume=1` : `/library/${doc.id}`)}
                 style={{ cursor: 'pointer' }}
               >
                 <CardBody style={{ display: 'flex', gap: 'var(--spacing-4)', padding: 'var(--spacing-4)', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -351,13 +382,18 @@ export default function LibraryPage() {
                   </div>
 
                   <div style={{ flex: 1, minWidth: '200px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', flexWrap: 'wrap' }}>
                       <Badge variant="primary" style={{ fontSize: '9px', padding: '2px 4px' }}>
                         {doc.fileType}
                       </Badge>
                       <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary-600)', fontWeight: 600 }}>
                         {doc.categoryName}
                       </span>
+                      {readingItem && (
+                        <Badge variant="accent" style={{ fontSize: '10px', padding: '2px 6px' }}>
+                          Đang đọc · Tr.{readingItem.lastPage}
+                        </Badge>
+                      )}
                     </div>
                     <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, marginTop: '2px', color: 'var(--color-slate-900)' }}>
                       {doc.title}
@@ -382,7 +418,8 @@ export default function LibraryPage() {
                   </div>
                 </CardBody>
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
