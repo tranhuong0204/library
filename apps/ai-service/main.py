@@ -8,10 +8,11 @@ from fastapi.responses import JSONResponse
 from langchain_community.document_loaders import PyMuPDFLoader
 
 from config import AI_SERVICE_API_KEY, LLM_PROVIDER, VECTOR_DB_PATH
-from schemas import ChatRequest, IngestRequest
+from schemas import ChatRequest, IngestRequest, SemanticRecommendRequest
 from services.chat_service import chat as chat_service
 from services.document_service import robust_sanitize, sync_documents as sync_documents_service
 from services.llm_service import call_llm, llm, warm_up_llm
+from services.recommendation_service import recommend_semantic as recommend_semantic_service
 from services.vector_service import (
     delete_document_vectors,
     has_vector_store,
@@ -80,6 +81,11 @@ async def delete_document_vectors_api(document_id: str):
 @app.post("/api/sync-documents")
 async def sync_documents_api():
     return sync_documents_service()
+
+
+@app.post("/api/recommend/semantic")
+async def recommend_semantic_api(request: SemanticRecommendRequest):
+    return recommend_semantic_service(request)
 
 
 @app.post("/api/summarize")

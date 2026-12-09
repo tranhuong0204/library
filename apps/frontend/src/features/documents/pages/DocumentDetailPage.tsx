@@ -8,6 +8,7 @@ import {
   normalizeDocument,
   normalizeDocumentComment,
   normalizeDocumentRating,
+  normalizeRecommendedDocument,
 } from '@/lib/normalizers';
 import { formatBytes, formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
@@ -20,6 +21,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { EmptyState } from '@/components/feedback/EmptyState';
+import { RecommendationSection } from '@/features/documents/components/RecommendationSection';
 import { useReadingProgress } from '@/features/documents/hooks/useReadingProgress';
 import { toast } from 'sonner';
 import {
@@ -117,6 +119,18 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
       return (Array.isArray(res.data) ? res.data : []).map(normalizeDocument);
     },
     enabled: !!user,
+  });
+
+  // Query: Related document recommendations
+  const { data: relatedDocs = [], isLoading: isRelatedLoading } = useQuery({
+    queryKey: ['recommendations', 'related', docId],
+    queryFn: async () => {
+      const res = await apiClient.get(`/recommendations/documents/${docId}/related`, {
+        params: { limit: 4 },
+      });
+      return (Array.isArray(res.data) ? res.data : []).map(normalizeRecommendedDocument);
+    },
+    enabled: !isNaN(docId) && !adminMode,
   });
 
   const isFavorited = favorites.some((fav) => fav.id === docId);
@@ -658,6 +672,19 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
             </Card>
           </div>
         </div>
+
+        {!adminMode && (
+          <RecommendationSection
+            kicker="Có thể bạn cũng thích"
+            title="Tài liệu liên quan"
+            subtitle="Gợi ý dựa trên cùng chuyên đề, tác giả và độc giả cùng quan tâm"
+            items={relatedDocs}
+            isLoading={isRelatedLoading}
+            skeletonCount={4}
+            actionLabel="Xem toàn bộ thư viện"
+            onAction={() => navigate('/library')}
+          />
+        )}
       </div>
 
     </Shell>

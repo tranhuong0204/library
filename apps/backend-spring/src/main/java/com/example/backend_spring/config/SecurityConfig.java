@@ -85,6 +85,7 @@ public class SecurityConfig {
 
                         // Category Management (ADMIN & LIBRARIAN)
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/recommendations/trending", "/api/recommendations/documents/*/related").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/categories/**").hasAnyRole("ADMIN", "LIBRARIAN")
                         .requestMatchers(HttpMethod.PUT, "/api/categories/**").hasAnyRole("ADMIN", "LIBRARIAN")
                         .requestMatchers(HttpMethod.DELETE, "/api/categories/**").hasAnyRole("ADMIN", "LIBRARIAN")

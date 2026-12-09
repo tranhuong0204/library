@@ -15,11 +15,17 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
-import { normalizeDocument, normalizeNews, normalizeReadingHistory } from '@/lib/normalizers';
+import {
+  normalizeDocument,
+  normalizeNews,
+  normalizeReadingHistory,
+  normalizeRecommendedDocument,
+} from '@/lib/normalizers';
 import { formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { RecommendationSection } from '@/features/documents/components/RecommendationSection';
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -46,6 +52,17 @@ export default function HomePage() {
     queryFn: async () => {
       const response = await apiClient.get('/reading-history');
       return (Array.isArray(response.data) ? response.data : []).map(normalizeReadingHistory);
+    },
+    enabled: !!user,
+  });
+
+  const { data: recommendedDocs = [], isLoading: isRecommendationsLoading } = useQuery({
+    queryKey: ['recommendations', 'for-you', user?.id, user?.major],
+    queryFn: async () => {
+      const response = await apiClient.get('/recommendations/for-you', {
+        params: { limit: 6 },
+      });
+      return (Array.isArray(response.data) ? response.data : []).map(normalizeRecommendedDocument);
     },
     enabled: !!user,
   });
@@ -202,6 +219,28 @@ export default function HomePage() {
             </div>
           </section>
         )}
+
+        <RecommendationSection
+          kicker="Cá nhân hóa"
+          title="Gợi ý dành cho bạn"
+          subtitle={
+            user?.major
+              ? `Dựa trên chuyên ngành "${user.major}" và lịch sử tương tác của bạn`
+              : 'Dựa trên lịch sử đọc, tài liệu yêu thích và đánh giá nổi bật'
+          }
+          items={recommendedDocs}
+          isLoading={isRecommendationsLoading}
+          skeletonCount={3}
+          actionLabel="Khám phá theo gợi ý"
+          onAction={() => navigate('/library?sort=recommended')}
+          headerAddon={
+            !user?.major ? (
+              <Button variant="outline" size="sm" onClick={() => navigate('/profile')}>
+                Cập nhật chuyên ngành
+              </Button>
+            ) : undefined
+          }
+        />
 
         <section className="home-insights-grid" aria-label="Nội dung mới nhất">
           <div className="home-panel">

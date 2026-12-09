@@ -37,6 +37,15 @@ export interface DocumentItem {
   createdAt: string;
 }
 
+export interface RecommendedDocument extends DocumentItem {
+  score?: number;
+  reason?: string;
+  reasons?: string[];
+  source?: string;
+  averageRating?: number;
+  ratingCount?: number;
+}
+
 export interface ReadingHistoryItem {
   id: number | null;
   exists: boolean;

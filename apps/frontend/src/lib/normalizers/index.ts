@@ -2,6 +2,7 @@ import type {
   User,
   Category,
   DocumentItem,
+  RecommendedDocument,
   ReadingHistoryItem,
   DocumentComment,
   DocumentRating,
@@ -86,6 +87,26 @@ export function normalizeDocument(raw: any): DocumentItem {
     categoryName: raw.categoryName ?? raw.CategoryName ?? '',
     uploadedByName: raw.uploadedByName ?? raw.UploadedByName ?? '',
     createdAt: raw.createdAt ?? raw.CreatedAt ?? ''
+  };
+}
+
+export function normalizeRecommendedDocument(raw: any): RecommendedDocument {
+  const base = normalizeDocument(raw);
+  const reasons = Array.isArray(raw.reasons)
+    ? raw.reasons.filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
+  const reason = typeof raw.reason === 'string' && raw.reason.trim()
+    ? raw.reason.trim()
+    : reasons[0] || '';
+
+  return {
+    ...base,
+    score: typeof raw.score === 'number' ? raw.score : undefined,
+    reason,
+    reasons: reasons.length > 0 ? reasons : reason ? [reason] : [],
+    source: typeof raw.source === 'string' ? raw.source : undefined,
+    averageRating: typeof raw.averageRating === 'number' ? raw.averageRating : 0,
+    ratingCount: typeof raw.ratingCount === 'number' ? raw.ratingCount : 0,
   };
 }
 

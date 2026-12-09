@@ -6,6 +6,7 @@ import {
   normalizeDocumentRating,
   normalizeGroupChat,
   normalizeReadingHistory,
+  normalizeRecommendedDocument,
   normalizeUser,
   resolveAssetUrl,
 } from './index';
@@ -111,5 +112,29 @@ describe('API response normalizers', () => {
 
   it('returns a null attachment URL when a chat message has no attachment', () => {
     expect(normalizeGroupChat({ ChatID: 11, Content: 'hello' }).attachmentUrl).toBeNull();
+  });
+
+  it('normalizes recommended documents with reasons and rating stats', () => {
+    expect(normalizeRecommendedDocument({
+      id: 14,
+      title: 'Deep Learning cơ bản',
+      categoryName: 'Trí tuệ nhân tạo',
+      viewCount: 25,
+      score: 8.5,
+      reason: 'Phù hợp chuyên ngành Trí tuệ nhân tạo',
+      reasons: ['Phù hợp chuyên ngành Trí tuệ nhân tạo', 'Cùng danh mục Trí tuệ nhân tạo'],
+      source: 'HYBRID',
+      averageRating: 4.8,
+      ratingCount: 6,
+    })).toMatchObject({
+      id: 14,
+      title: 'Deep Learning cơ bản',
+      score: 8.5,
+      reason: 'Phù hợp chuyên ngành Trí tuệ nhân tạo',
+      reasons: ['Phù hợp chuyên ngành Trí tuệ nhân tạo', 'Cùng danh mục Trí tuệ nhân tạo'],
+      source: 'HYBRID',
+      averageRating: 4.8,
+      ratingCount: 6,
+    });
   });
 });
