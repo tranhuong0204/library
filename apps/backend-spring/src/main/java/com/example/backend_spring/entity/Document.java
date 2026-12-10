@@ -63,14 +63,6 @@ public class Document {
     @Column(columnDefinition = "TEXT")
     private String takedownReason;
 
-    @Builder.Default
-    @Column(nullable = false)
-    private Integer totalCopies = 1;
-
-    @Builder.Default
-    @Column(nullable = false)
-    private Integer availableCopies = 1;
-
     private String fileUrl;
 
     private String coverUrl;
@@ -80,8 +72,6 @@ public class Document {
     private Long fileSize;
 
     private Integer viewCount;
-
-    private Integer downloadCount;
 
     private LocalDateTime createdAt;
 
@@ -101,10 +91,6 @@ public class Document {
             this.viewCount = 0;
         }
 
-        if (this.downloadCount == null) {
-            this.downloadCount = 0;
-        }
-
         if (this.licenseType == null) {
             this.licenseType = LicenseType.COPYRIGHT;
         }
@@ -115,13 +101,5 @@ public class Document {
 
         // Đồng bộ trạng thái approved theo status enum
         this.approved = (this.status == DocumentStatus.APPROVED);
-
-        if (this.totalCopies == null) {
-            this.totalCopies = 1;
-        }
-
-        if (this.availableCopies == null) {
-            this.availableCopies = this.totalCopies;
-        }
     }
 }

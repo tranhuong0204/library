@@ -1,6 +1,7 @@
 import os
 import re
 import logging
+import time
 from typing import List, Dict, Any
 
 import requests
@@ -13,6 +14,7 @@ from config import (
     AI_UPLOAD_DIR,
     BASE_DIR,
     BACKEND_BASE_URL,
+    CATALOG_CACHE_SECONDS,
     SIMILARITY_THRESHOLD,
 )
 
@@ -380,6 +382,25 @@ def fetch_documents_for_sync() -> List[dict]:
 
     data = resp.json()
     return data.get("documents", []) if isinstance(data, dict) else []
+
+
+_catalog_cache: Dict[str, Any] = {"loaded_at": 0.0, "documents": []}
+
+
+def get_document_catalog() -> List[dict]:
+    """Approved documents from the database, cached briefly to avoid one backend call per chat."""
+    now = time.monotonic()
+    if _catalog_cache["documents"] and now - _catalog_cache["loaded_at"] < CATALOG_CACHE_SECONDS:
+        return _catalog_cache["documents"]
+
+    try:
+        documents = fetch_documents_for_sync()
+    except (requests.RequestException, HTTPException, ValueError) as exc:
+        raise BackendUnavailableError(str(exc)) from exc
+
+    _catalog_cache["documents"] = documents
+    _catalog_cache["loaded_at"] = now
+    return documents
 
 
 # =========================

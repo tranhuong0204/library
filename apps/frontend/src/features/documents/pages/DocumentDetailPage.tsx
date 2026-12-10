@@ -1,23 +1,35 @@
-import { useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
-import { normalizeDocument, normalizeDocumentComment, normalizeDocumentRating } from '@/lib/normalizers';
+import {
+  buildDocumentReadUrl,
+  normalizeDocument,
+  normalizeDocumentComment,
+  normalizeDocumentRating,
+  normalizeRecommendedDocument,
+} from '@/lib/normalizers';
 import { formatBytes, formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Progress } from '@/components/ui/Progress';
 import { Textarea } from '@/components/ui/Textarea';
 import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { EmptyState } from '@/components/feedback/EmptyState';
+import { RecommendationSection } from '@/features/documents/components/RecommendationSection';
+import { useReadingProgress } from '@/features/documents/hooks/useReadingProgress';
 import { toast } from 'sonner';
 import {
   BookOpen,
+  BookmarkCheck,
+  Clock,
+  ExternalLink,
   Eye,
-  Download,
   Calendar,
   Heart,
   Star,
@@ -34,13 +46,35 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   const docId = Number(id);
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [commentText, setCommentText] = useState('');
   const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [isDownloading, setIsDownloading] = useState(false);
+  const [pageInput, setPageInput] = useState('1');
+  const [totalPagesInput, setTotalPagesInput] = useState('');
+  const progressCardRef = useRef<HTMLDivElement | null>(null);
   const Shell = adminMode ? AdminShell : AppShell;
   const returnPath = adminMode ? '/admin/documents' : '/library';
   const returnLabel = adminMode ? 'Quản lý tài liệu' : 'Thư viện';
+
+  const {
+    readingProgress,
+    saveProgress,
+    saveProgressAsync,
+    isSavingProgress,
+  } = useReadingProgress(docId, !!user && !isNaN(docId));
+
+  useEffect(() => {
+    if (!readingProgress) return;
+    setPageInput(String(readingProgress.lastPage || 1));
+    setTotalPagesInput(readingProgress.totalPages ? String(readingProgress.totalPages) : '');
+  }, [readingProgress]);
+
+  useEffect(() => {
+    if (searchParams.get('resume') === '1' && progressCardRef.current) {
+      progressCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [searchParams, readingProgress?.exists]);
 
   // Query: Document details
   const { data: document, isLoading: isDocLoading, error: docError } = useQuery({
@@ -85,6 +119,18 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
       return (Array.isArray(res.data) ? res.data : []).map(normalizeDocument);
     },
     enabled: !!user,
+  });
+
+  // Query: Related document recommendations
+  const { data: relatedDocs = [], isLoading: isRelatedLoading } = useQuery({
+    queryKey: ['recommendations', 'related', docId],
+    queryFn: async () => {
+      const res = await apiClient.get(`/recommendations/documents/${docId}/related`, {
+        params: { limit: 4 },
+      });
+      return (Array.isArray(res.data) ? res.data : []).map(normalizeRecommendedDocument);
+    },
+    enabled: !isNaN(docId) && !adminMode,
   });
 
   const isFavorited = favorites.some((fav) => fav.id === docId);
@@ -179,44 +225,30 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     rateMutation.mutate(stars);
   };
 
-  const handleDownload = async () => {
-    if (!document?.fileUrl || isDownloading) return;
+  const parsedPageInput = Math.max(1, Number.parseInt(pageInput, 10) || 1);
+  const parsedTotalPagesInput = totalPagesInput.trim()
+    ? Math.max(1, Number.parseInt(totalPagesInput, 10) || 1)
+    : null;
+  const effectiveResumePage = readingProgress?.exists ? readingProgress.lastPage : 1;
 
-    setIsDownloading(true);
+  const handleOpenDocument = () => {
+    if (!user) return;
+    saveProgress({
+      lastPage: effectiveResumePage,
+      totalPages: readingProgress?.totalPages ?? undefined,
+    });
+  };
+
+  const handleSaveProgressSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     try {
-      const response = await apiClient.get(`/documents/${docId}/download`, { responseType: 'blob' });
-      const extension = document.fileType?.trim().toLowerCase() || 'pdf';
-      const fileName = `${document.title.replace(/[\\/:*?"<>|]/g, '_')}.${extension}`;
-      const blobUrl = URL.createObjectURL(new Blob([response.data]));
-      const link = window.document.createElement('a');
-      link.href = blobUrl;
-      link.download = fileName;
-      window.document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(blobUrl);
-      const downloadCount = Number(response.headers['x-download-count']);
-      if (Number.isFinite(downloadCount)) {
-        queryClient.setQueryData(['documents', 'detail', docId], (current: typeof document | undefined) =>
-          current ? { ...current, downloadCount } : current,
-        );
-        queryClient.setQueriesData(
-          { queryKey: ['documents', 'list'] },
-          (current: typeof document[] | undefined) =>
-            current?.map((item) => item.id === docId ? { ...item, downloadCount } : item),
-        );
-        queryClient.setQueriesData(
-          { queryKey: ['documents', 'popular'] },
-          (current: typeof document[] | undefined) =>
-            current?.map((item) => item.id === docId ? { ...item, downloadCount } : item),
-        );
-        queryClient.invalidateQueries({ queryKey: ['admin', 'documents', 'list'] });
-      }
-      toast.success('Tải tài liệu thành công. Tệp đang được lưu về máy của bạn.');
+      const updated = await saveProgressAsync({
+        lastPage: parsedPageInput,
+        totalPages: parsedTotalPagesInput,
+      });
+      toast.success(`Đã lưu tiến độ đọc tại trang ${updated.lastPage}`);
     } catch (err: any) {
-      toast.error(err.message || 'Không thể tải tài liệu. Vui lòng thử lại.');
-    } finally {
-      setIsDownloading(false);
+      toast.error(err.message || 'Không thể lưu tiến độ đọc.');
     }
   };
 
@@ -276,11 +308,11 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           }}
         >
           <div>
-            <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--color-primary-950)' }}>
+            <h1 style={{ fontFamily: 'var(--font-editorial)', fontSize: 'clamp(1.5rem, 2.8vw, 2.1rem)', fontWeight: 700, color: 'var(--color-primary-950)', letterSpacing: '-0.015em' }}>
               {document.title}
             </h1>
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-500)', marginTop: '4px' }}>
-              Tác giả: {document.author || 'Chưa rõ'} | Đăng tải bởi: {document.uploadedByName}
+            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-slate-500)', marginTop: '6px' }}>
+              Tác giả: <strong style={{ color: 'var(--color-slate-700)' }}>{document.author || 'Chưa rõ'}</strong> | Đăng tải bởi: {document.uploadedByName}
             </p>
           </div>
 
@@ -295,16 +327,21 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
               <span>{isFavorited ? 'Đã yêu thích' : 'Yêu thích'}</span>
             </Button>
             
-            {/* Open PDF file in a new tab */}
-            <a href={document.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-md">
+            {/* Open PDF file in a new tab at last read page when available */}
+            <a
+              href={buildDocumentReadUrl(document.fileUrl, effectiveResumePage)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleOpenDocument}
+              className="btn btn-primary btn-md"
+            >
               <Eye size={16} />
-              <span>Đọc ngay</span>
+              <span>
+                {readingProgress?.exists && readingProgress.lastPage > 1
+                  ? `Đọc tiếp (Trang ${readingProgress.lastPage})`
+                  : 'Đọc ngay'}
+              </span>
             </a>
-
-            <Button variant="outline" onClick={handleDownload} isLoading={isDownloading}>
-              <Download size={16} />
-              <span>{isDownloading ? 'Đang tải...' : 'Tải xuống'}</span>
-            </Button>
           </div>
         </div>
 
@@ -313,13 +350,14 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
           {/* Cover image preview card */}
           <div
             style={{
+              position: 'relative',
               width: '100%',
               maxWidth: '220px',
               height: '300px',
               backgroundColor: 'white',
               border: '1px solid var(--color-slate-200)',
               borderRadius: 'var(--radius-md)',
-              boxShadow: 'var(--shadow-sm)',
+              boxShadow: 'var(--shadow-book)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -366,16 +404,95 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                     <span>Lượt xem: <strong>{document.viewCount}</strong></span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
-                    <Download size={16} />
-                    <span>Lượt tải: <strong>{document.downloadCount}</strong></span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
                     <Calendar size={16} />
                     <span>Ngày đăng: <strong>{formatDate(document.createdAt)}</strong></span>
                   </div>
                 </div>
               </CardBody>
             </Card>
+
+            {/* Reading progress & last-read page tracker */}
+            {user && (
+              <div ref={progressCardRef}>
+                <Card>
+                  <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--spacing-2)', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
+                        <BookmarkCheck size={18} style={{ color: 'var(--color-primary-600)' }} />
+                        <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, margin: 0, color: 'var(--color-slate-800)' }}>
+                          Tiến độ đọc
+                        </h4>
+                      </div>
+                      <Badge variant={readingProgress?.exists ? 'primary' : 'info'}>
+                        {readingProgress?.exists
+                          ? readingProgress.totalPages
+                            ? `Trang ${readingProgress.lastPage} / ${readingProgress.totalPages}`
+                            : `Đang đọc trang ${readingProgress.lastPage}`
+                          : 'Chưa có lịch sử đọc'}
+                      </Badge>
+                    </div>
+
+                    {readingProgress?.exists && readingProgress.totalPages ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
+                          <span>Hoàn thành {readingProgress.progressPercent}%</span>
+                          {readingProgress.lastReadAt && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <Clock size={12} /> {formatDate(readingProgress.lastReadAt)}
+                            </span>
+                          )}
+                        </div>
+                        <Progress value={readingProgress.progressPercent} />
+                      </div>
+                    ) : readingProgress?.exists && readingProgress.lastReadAt ? (
+                      <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)', margin: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={12} /> Lần đọc gần nhất: {formatDate(readingProgress.lastReadAt)}
+                      </p>
+                    ) : null}
+
+                    <form
+                      onSubmit={handleSaveProgressSubmit}
+                      style={{ display: 'flex', alignItems: 'flex-end', gap: 'var(--spacing-3)', flexWrap: 'wrap' }}
+                    >
+                      <div style={{ width: '130px' }}>
+                        <Input
+                          label="Trang đang đọc"
+                          type="number"
+                          min={1}
+                          value={pageInput}
+                          onChange={(e) => setPageInput(e.target.value)}
+                          disabled={isSavingProgress}
+                        />
+                      </div>
+                      <div style={{ width: '140px' }}>
+                        <Input
+                          label="Tổng số trang"
+                          type="number"
+                          min={1}
+                          placeholder="Tùy chọn"
+                          value={totalPagesInput}
+                          onChange={(e) => setTotalPagesInput(e.target.value)}
+                          disabled={isSavingProgress}
+                        />
+                      </div>
+                      <Button type="submit" variant="outline" isLoading={isSavingProgress}>
+                        Lưu trang đã đọc
+                      </Button>
+                      <a
+                        href={buildDocumentReadUrl(document.fileUrl, parsedPageInput)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => saveProgress({ lastPage: parsedPageInput, totalPages: parsedTotalPagesInput })}
+                        className="btn btn-primary btn-md"
+                      >
+                        <ExternalLink size={15} />
+                        <span>Mở tại trang {parsedPageInput}</span>
+                      </a>
+                    </form>
+                  </CardBody>
+                </Card>
+              </div>
+            )}
 
             {/* Document rating stats */}
             <Card>
@@ -555,6 +672,19 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
             </Card>
           </div>
         </div>
+
+        {!adminMode && (
+          <RecommendationSection
+            kicker="Có thể bạn cũng thích"
+            title="Tài liệu liên quan"
+            subtitle="Gợi ý dựa trên cùng chuyên đề, tác giả và độc giả cùng quan tâm"
+            items={relatedDocs}
+            isLoading={isRelatedLoading}
+            skeletonCount={4}
+            actionLabel="Xem toàn bộ thư viện"
+            onAction={() => navigate('/library')}
+          />
+        )}
       </div>
 
     </Shell>

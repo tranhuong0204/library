@@ -18,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -210,6 +213,66 @@ public class AiService {
 
         } catch (Exception e) {
             log.error("Không thể xóa vector AI cho documentId={}: {}", documentId, e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<Long, Double> getSemanticRecommendations(
+            List<Long> seedDocumentIds,
+            String queryText,
+            List<Long> excludeDocumentIds,
+            int limit
+    ) {
+        boolean hasSeeds = seedDocumentIds != null && !seedDocumentIds.isEmpty();
+        boolean hasQuery = queryText != null && !queryText.isBlank();
+        if (!hasSeeds && !hasQuery) {
+            return Map.of();
+        }
+
+        try {
+            Map<String, Object> body = new HashMap<>();
+            body.put("seedDocumentIds", seedDocumentIds == null
+                    ? List.of()
+                    : seedDocumentIds.stream().map(String::valueOf).toList());
+            body.put("queryText", queryText == null ? "" : queryText.trim());
+            body.put("excludeDocumentIds", excludeDocumentIds == null
+                    ? List.of()
+                    : excludeDocumentIds.stream().map(String::valueOf).toList());
+            body.put("limit", Math.max(1, limit));
+
+            String url = aiServiceBaseUrl + "/api/recommend/semantic";
+            Map<String, Object> response = CompletableFuture
+                    .supplyAsync(() -> (Map<String, Object>) restTemplate.postForObject(url, body, Map.class))
+                    .orTimeout(2, TimeUnit.SECONDS)
+                    .join();
+
+            if (response == null || !(response.get("recommendations") instanceof List<?> items)) {
+                return Map.of();
+            }
+
+            Map<Long, Double> scores = new LinkedHashMap<>();
+            for (Object rawItem : items) {
+                if (!(rawItem instanceof Map<?, ?> item)) {
+                    continue;
+                }
+                Object idVal = item.get("documentId");
+                Object scoreVal = item.get("score");
+                if (idVal == null || scoreVal == null) {
+                    continue;
+                }
+                try {
+                    Long docId = Long.parseLong(String.valueOf(idVal));
+                    double score = Double.parseDouble(String.valueOf(scoreVal));
+                    if (score > 0) {
+                        scores.put(docId, score);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            return scores;
+        } catch (Exception e) {
+            log.debug("AI semantic recommendation unavailable, falling back to core scoring: {}", e.getMessage());
+            return Map.of();
         }
     }
 

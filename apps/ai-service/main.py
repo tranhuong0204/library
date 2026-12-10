@@ -7,11 +7,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from langchain_community.document_loaders import PyMuPDFLoader
 
-from config import AI_SERVICE_API_KEY, OLLAMA_MODEL, VECTOR_DB_PATH
-from schemas import ChatRequest, IngestRequest
+from config import AI_SERVICE_API_KEY, LLM_PROVIDER, VECTOR_DB_PATH
+from schemas import ChatRequest, IngestRequest, SemanticRecommendRequest
 from services.chat_service import chat as chat_service
 from services.document_service import robust_sanitize, sync_documents as sync_documents_service
-from services.llm_service import call_llm, warm_up_llm
+from services.llm_service import call_llm, llm, warm_up_llm
+from services.recommendation_service import recommend_semantic as recommend_semantic_service
 from services.vector_service import (
     delete_document_vectors,
     has_vector_store,
@@ -54,12 +55,12 @@ async def require_internal_api_key(request: Request, call_next):
 load_vector_store()
 
 try:
-    logger.info("Warming up Ollama model %s...", OLLAMA_MODEL)
+    logger.info("Warming up %s model %s...", LLM_PROVIDER, llm.model_name)
     warm_up_llm()
-    logger.info("Ollama model is ready.")
+    logger.info("LLM model is ready.")
 except Exception:
-    # Do not prevent the API from starting when Ollama is temporarily unavailable.
-    logger.warning("Ollama warm-up failed; the first chat request will retry.", exc_info=True)
+    # Do not prevent the API from starting when the LLM is temporarily unavailable.
+    logger.warning("LLM warm-up failed; the first chat request will retry.", exc_info=True)
 
 
 @app.post("/api/chat")
@@ -80,6 +81,11 @@ async def delete_document_vectors_api(document_id: str):
 @app.post("/api/sync-documents")
 async def sync_documents_api():
     return sync_documents_service()
+
+
+@app.post("/api/recommend/semantic")
+async def recommend_semantic_api(request: SemanticRecommendRequest):
+    return recommend_semantic_service(request)
 
 
 @app.post("/api/summarize")
@@ -170,7 +176,8 @@ Nội dung:
 async def health():
     return {
         "status": "ok",
-        "model": OLLAMA_MODEL,
+        "provider": LLM_PROVIDER,
+        "model": llm.model_name,
         "vectorDbPath": VECTOR_DB_PATH,
         "vectorStoreLoaded": has_vector_store(),
     }

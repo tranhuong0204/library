@@ -148,7 +148,6 @@ public class DocumentController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(downloaded.fileName(), StandardCharsets.UTF_8)
                         .build().toString())
-                .header("X-Download-Count", String.valueOf(downloaded.downloadCount()))
                 .body(resource);
     }
 

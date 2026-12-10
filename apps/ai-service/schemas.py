@@ -1,5 +1,5 @@
 from typing import Optional, List, Dict
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
@@ -13,3 +13,10 @@ class IngestRequest(BaseModel):
     fileUrl: Optional[str] = None
     title: Optional[str] = None
     documentId: Optional[str] = None
+
+
+class SemanticRecommendRequest(BaseModel):
+    seedDocumentIds: List[str] = Field(default_factory=list)
+    queryText: Optional[str] = None
+    excludeDocumentIds: List[str] = Field(default_factory=list)
+    limit: int = 8
