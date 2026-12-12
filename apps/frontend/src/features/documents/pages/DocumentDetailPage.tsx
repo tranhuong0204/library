@@ -4,7 +4,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
 import {
-  buildDocumentReadUrl,
   normalizeDocument,
   normalizeDocumentComment,
   normalizeDocumentRating,
@@ -36,6 +35,7 @@ import {
   MessageSquare,
   Trash2,
 } from 'lucide-react';
+import { PdfReader } from '@/features/documents/components/PdfReader';
 
 interface DocumentDetailPageProps {
   adminMode?: boolean;
@@ -56,6 +56,7 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   const Shell = adminMode ? AdminShell : AppShell;
   const returnPath = adminMode ? '/admin/documents' : '/library';
   const returnLabel = adminMode ? 'Quản lý tài liệu' : 'Thư viện';
+  const [isOpeningPdf, setIsOpeningPdf] = useState(false);
 
   const {
     readingProgress,
@@ -64,11 +65,24 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     isSavingProgress,
   } = useReadingProgress(docId, !!user && !isNaN(docId));
 
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [readerInitialPage, setReaderInitialPage] = useState(1);
+  const [readerSession, setReaderSession] = useState(0);
+  const readerRef = useRef<HTMLDivElement | null>(null);
+  const saveProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!readingProgress) return;
     setPageInput(String(readingProgress.lastPage || 1));
     setTotalPagesInput(readingProgress.totalPages ? String(readingProgress.totalPages) : '');
   }, [readingProgress]);
+
+  useEffect(() => {
+    return () => {
+      if (saveProgressTimerRef.current) {
+        clearTimeout(saveProgressTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (searchParams.get('resume') === '1' && progressCardRef.current) {
@@ -231,12 +245,63 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     : null;
   const effectiveResumePage = readingProgress?.exists ? readingProgress.lastPage : 1;
 
-  const handleOpenDocument = () => {
-    if (!user) return;
-    saveProgress({
-      lastPage: effectiveResumePage,
-      totalPages: readingProgress?.totalPages ?? undefined,
-    });
+  const handleOpenDocument = async (page: number) => {
+    if (!user) {
+      toast.error('Vui lòng đăng nhập để đọc tài liệu.');
+      return;
+    }
+
+    setIsOpeningPdf(true);
+
+    try {
+      const response = await apiClient.get(`/documents/${docId}/view`);
+      const url = response.data?.url;
+
+      if (!url) {
+        throw new Error('Không nhận được đường dẫn PDF từ máy chủ');
+      }
+
+      setReaderInitialPage(Math.max(1, page));
+      setPdfUrl(url);
+
+      // Tạo phiên đọc mới để PDF được mở lại tại trang yêu cầu.
+      setReaderSession((current) => current + 1);
+
+      // Cuộn đến trình đọc PDF sau khi mở.
+      setTimeout(() => {
+        readerRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 100);
+    } catch (error: any) {
+      console.error('Lỗi mở PDF:', error);
+      toast.error(
+        error.response?.data?.message ||
+        error.message ||
+        'Không thể mở tài liệu PDF'
+      );
+    } finally {
+      setIsOpeningPdf(false);
+    }
+  };
+
+  const handlePdfPageChange = (page: number, totalPages: number) => {
+    setPageInput(String(page));
+    setTotalPagesInput(String(totalPages));
+
+    if (saveProgressTimerRef.current) {
+      clearTimeout(saveProgressTimerRef.current);
+    }
+
+    saveProgressTimerRef.current = setTimeout(() => {
+      saveProgress({
+        lastPage: page,
+        totalPages,
+      });
+
+      saveProgressTimerRef.current = null;
+    }, 800);
   };
 
   const handleSaveProgressSubmit = async (event: React.FormEvent) => {
@@ -328,12 +393,11 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
             </Button>
             
             {/* Open PDF file in a new tab at last read page when available */}
-            <a
-              href={buildDocumentReadUrl(document.fileUrl, effectiveResumePage)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleOpenDocument}
-              className="btn btn-primary btn-md"
+            <Button
+              variant="primary"
+              onClick={() => handleOpenDocument(effectiveResumePage)}
+              isLoading={isOpeningPdf}
+              disabled={isOpeningPdf}
             >
               <Eye size={16} />
               <span>
@@ -341,9 +405,74 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                   ? `Đọc tiếp (Trang ${readingProgress.lastPage})`
                   : 'Đọc ngay'}
               </span>
-            </a>
+            </Button>
           </div>
         </div>
+
+        {/* Embedded PDF Reader */}
+        {pdfUrl && (
+          <div
+            ref={readerRef}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 'var(--spacing-3)',
+              scrollMarginTop: '24px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 'var(--spacing-3)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <h3
+                style={{
+                  margin: 0,
+                  fontSize: 'var(--text-lg)',
+                  fontWeight: 700,
+                  color: 'var(--color-primary-950)',
+                }}
+              >
+                Đang đọc: {document.title}
+              </h3>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={async () => {
+                  if (saveProgressTimerRef.current) {
+                    clearTimeout(saveProgressTimerRef.current);
+                    saveProgressTimerRef.current = null;
+
+                    try {
+                      await saveProgressAsync({
+                        lastPage: parsedPageInput,
+                        totalPages: parsedTotalPagesInput,
+                      });
+                    } catch (error) {
+                      toast.error('Không thể lưu tiến độ đọc.');
+                    }
+                  }
+
+                  setPdfUrl(null);
+                }}
+              >
+                Đóng trình đọc
+              </Button>
+            </div>
+
+            <PdfReader
+              key={readerSession}
+              fileUrl={pdfUrl}
+              initialPage={readerInitialPage}
+              onPageChange={handlePdfPageChange}
+            />
+          </div>
+        )}
 
         {/* Main Document Details & Fallback Layout */}
         <div style={{ display: 'flex', gap: 'var(--spacing-6)', flexWrap: 'wrap' }}>
@@ -478,16 +607,16 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
                       <Button type="submit" variant="outline" isLoading={isSavingProgress}>
                         Lưu trang đã đọc
                       </Button>
-                      <a
-                        href={buildDocumentReadUrl(document.fileUrl, parsedPageInput)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => saveProgress({ lastPage: parsedPageInput, totalPages: parsedTotalPagesInput })}
-                        className="btn btn-primary btn-md"
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => handleOpenDocument(parsedPageInput)}
+                        isLoading={isOpeningPdf}
+                        disabled={isOpeningPdf}
                       >
                         <ExternalLink size={15} />
                         <span>Mở tại trang {parsedPageInput}</span>
-                      </a>
+                      </Button>
                     </form>
                   </CardBody>
                 </Card>

@@ -65,6 +65,10 @@ public class Document {
 
     private String fileUrl;
 
+    // Đường dẫn file PDF trên Supabase Storage
+    @Column(length = 500)
+    private String storageKey;
+
     private String coverUrl;
 
     private String fileType;

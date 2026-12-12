@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '@/lib/api/client';
-import { buildDocumentReadUrl, normalizeReadingHistory } from '@/lib/normalizers';
+import { normalizeReadingHistory } from '@/lib/normalizers';
 import { formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -16,6 +16,7 @@ import type { ReadingHistoryItem } from '@/types';
 export default function ReadingHistoryPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
 
   const { data: historyList = [], isLoading } = useQuery<ReadingHistoryItem[]>({
     queryKey: ['reading-history', 'list'],
@@ -59,6 +60,19 @@ export default function ReadingHistoryPage() {
     },
   });
 
+
+
+  const handleResumeReading = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    item: ReadingHistoryItem
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    navigate(`/library/${item.documentId}?resume=1&page=${Math.max(1, item.lastPage)}`);
+  };
+
+
   return (
     <AppShell>
       <PageHeader
@@ -91,10 +105,10 @@ export default function ReadingHistoryPage() {
       ) : (
         <div className="grid-responsive-cards" style={{ marginTop: 'var(--spacing-4)' }}>
           {historyList.map((item) => {
-            const resumeUrl = buildDocumentReadUrl(item.fileUrl, item.lastPage);
             const pageLabel = item.totalPages
-              ? `Trang ${item.lastPage} / ${item.totalPages}`
-              : `Trang ${item.lastPage}`;
+                ? `Trang ${item.lastPage} / ${item.totalPages}`
+                : `Trang ${item.lastPage}`;
+
 
             return (
               <Card
@@ -211,28 +225,21 @@ export default function ReadingHistoryPage() {
                       <Clock size={12} />
                       {item.lastReadAt ? formatDate(item.lastReadAt) : 'Vừa đọc'}
                     </span>
-                    {resumeUrl && (
-                      <a
-                        href={resumeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          touchProgressMutation.mutate(item);
-                        }}
+                    <a
+                        href="#"
+                        onClick={(event) => handleResumeReading(event, item)}
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontWeight: 600,
-                          color: 'var(--color-primary-700)',
-                          textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontWeight: 600,
+                            color: 'var(--color-primary-700)',
+                            textDecoration: 'none',
                         }}
-                      >
+                    >
                         <span>Đọc tiếp Tr.{item.lastPage}</span>
                         <ExternalLink size={12} />
-                      </a>
-                    )}
+                    </a>
                   </div>
                 </CardBody>
               </Card>

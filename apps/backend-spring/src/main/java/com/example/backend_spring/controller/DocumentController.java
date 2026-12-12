@@ -98,6 +98,15 @@ public class DocumentController {
         );
     }
 
+    @GetMapping("/{id}/view")
+    public ResponseEntity<Map<String, String>> viewDocument(
+            @PathVariable Long id) {
+
+        String url = documentService.generateViewUrl(id);
+
+        return ResponseEntity.ok(Map.of("url", url));
+    }
+
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> updateDocument(
             @PathVariable Long id,
