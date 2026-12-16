@@ -70,6 +70,13 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
   const [readerSession, setReaderSession] = useState(0);
   const readerRef = useRef<HTMLDivElement | null>(null);
   const saveProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Giải phóng bản PDF trong bộ nhớ khi mở lại, đóng trình đọc hoặc rời trang.
+  useEffect(() => {
+    if (!pdfUrl) return;
+    return () => URL.revokeObjectURL(pdfUrl);
+  }, [pdfUrl]);
+
   useEffect(() => {
     if (!readingProgress) return;
     setPageInput(String(readingProgress.lastPage || 1));
@@ -254,15 +261,19 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
     setIsOpeningPdf(true);
 
     try {
-      const response = await apiClient.get(`/documents/${docId}/view`);
-      const url = response.data?.url;
+      // Máy chủ trả về PDF đã gắn watermark người đọc và khóa in/copy;
+      // trình duyệt không nhận đường dẫn tới file gốc.
+      const response = await apiClient.get<ArrayBuffer>(`/documents/${docId}/read`, {
+        responseType: 'arraybuffer',
+      });
 
-      if (!url) {
-        throw new Error('Không nhận được đường dẫn PDF từ máy chủ');
+      if (!response.data || response.data.byteLength === 0) {
+        throw new Error('Không nhận được nội dung PDF từ máy chủ');
       }
 
       setReaderInitialPage(Math.max(1, page));
-      setPdfUrl(url);
+      // Blob URL chỉ trỏ tới bản đã watermark trong bộ nhớ trình duyệt.
+      setPdfUrl(URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' })));
 
       // Tạo phiên đọc mới để PDF được mở lại tại trang yêu cầu.
       setReaderSession((current) => current + 1);
@@ -276,8 +287,19 @@ export default function DocumentDetailPage({ adminMode = false }: DocumentDetail
       }, 100);
     } catch (error: any) {
       console.error('Lỗi mở PDF:', error);
+      const errorData = error.response?.data;
+      let serverMessage: string | undefined;
+      if (errorData instanceof ArrayBuffer) {
+        try {
+          serverMessage = JSON.parse(new TextDecoder().decode(errorData))?.message;
+        } catch {
+          serverMessage = undefined;
+        }
+      } else {
+        serverMessage = errorData?.message;
+      }
       toast.error(
-        error.response?.data?.message ||
+        serverMessage ||
         error.message ||
         'Không thể mở tài liệu PDF'
       );

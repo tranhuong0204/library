@@ -32,6 +32,13 @@
 			<version>2.25.60</version>
 		</dependency>
 
+		<!-- PDF watermark & bảo vệ quyền in/copy khi đọc tài liệu -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.4</version>
+		</dependency>
+
 		<!-- Spring Web -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

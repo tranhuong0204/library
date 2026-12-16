@@ -18,6 +18,7 @@ import com.example.backend_spring.repository.DocumentRatingRepository;
 import com.example.backend_spring.repository.DocumentRepository;
 import com.example.backend_spring.repository.ReadingHistoryRepository;
 import com.example.backend_spring.repository.UserRepository;
+import com.example.backend_spring.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.text.Normalizer;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +50,7 @@ public class DocumentService {
     private final CategoryRepository categoryRepository;
     private final AiService aiService;
     private final SupabaseStorageService supabaseStorageService;
+    private final PdfWatermarkService pdfWatermarkService;
 
     private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
@@ -372,6 +375,53 @@ public class DocumentService {
         return Map.of("message", "Đã xóa tài liệu thành công");
     }
 
+    /**
+     * Trả về PDF đã đóng watermark thông tin người mở và khóa quyền in/copy.
+     * Người đọc không bao giờ nhận được đường dẫn tới file gốc.
+     */
+    public ProtectedDocument readProtectedDocument(Long id) {
+        User viewer = getUserByUsername(SecurityUtils.getCurrentUsername());
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
+
+        boolean isStaff = Role.ADMIN.equals(viewer.getRole()) || Role.LIBRARIAN.equals(viewer.getRole());
+        boolean isPublic = Boolean.TRUE.equals(document.getApproved())
+                && document.getStatus() != Document.DocumentStatus.TAKEDOWN;
+        if (!isPublic && !isStaff) {
+            throw new ForbiddenException("Tài liệu này hiện không được phép đọc.");
+        }
+
+        byte[] original = loadOriginalPdf(document);
+        String viewerName = viewer.getFullName() == null || viewer.getFullName().isBlank()
+                ? viewer.getUsername()
+                : viewer.getFullName();
+
+        try {
+            byte[] protectedPdf = pdfWatermarkService.watermarkAndProtect(
+                    original,
+                    new PdfWatermarkService.Viewer(viewer.getId(), viewerName, viewer.getEmail()),
+                    LocalDateTime.now());
+            log.info("User {} opened protected document {}", viewer.getId(), document.getId());
+            return new ProtectedDocument(protectedPdf, document.getTitle());
+        } catch (IOException e) {
+            throw new BadRequestException("Không thể xử lý tệp PDF của tài liệu này.");
+        }
+    }
+
+    private byte[] loadOriginalPdf(Document document) {
+        if (document.getStorageKey() != null && !document.getStorageKey().isBlank()) {
+            return supabaseStorageService.downloadFile(document.getStorageKey());
+        }
+
+        // Tài liệu cũ lưu trong thư mục uploads cục bộ.
+        Path filePath = downloadDocument(document.getId()).filePath();
+        try {
+            return Files.readAllBytes(filePath);
+        } catch (IOException e) {
+            throw new ResourceNotFoundException("Tệp tài liệu không còn tồn tại");
+        }
+    }
+
     public String generateViewUrl(Long id) {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy tài liệu"));
@@ -589,6 +639,8 @@ public class DocumentService {
     }
 
     public record DownloadedDocument(Path filePath, String fileName) { }
+
+    public record ProtectedDocument(byte[] content, String title) { }
 
     private User getAdminOrLibrarianByUsername(String username) {
         User user = getUserByUsername(username);

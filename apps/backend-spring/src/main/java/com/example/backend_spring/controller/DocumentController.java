@@ -107,6 +107,18 @@ public class DocumentController {
         return ResponseEntity.ok(Map.of("url", url));
     }
 
+    @GetMapping("/{id}/read")
+    public ResponseEntity<byte[]> readDocument(@PathVariable Long id) {
+        DocumentService.ProtectedDocument protectedDocument = documentService.readProtectedDocument(id);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().build().toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, private")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(protectedDocument.content());
+    }
+
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> updateDocument(
             @PathVariable Long id,

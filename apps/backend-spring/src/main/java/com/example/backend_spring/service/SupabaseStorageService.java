@@ -83,6 +83,19 @@ public class SupabaseStorageService {
                 .toString();
     }
 
+    public byte[] downloadFile(String storageKey) {
+        if (storageKey == null || storageKey.isBlank()) {
+            throw new IllegalArgumentException("Storage key không hợp lệ");
+        }
+
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(storageKey)
+                .build();
+
+        return s3Client.getObjectAsBytes(request).asByteArray();
+    }
+
     public void deleteFile(String storageKey) {
         if (storageKey == null || storageKey.isBlank()) {
             return;

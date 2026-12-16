@@ -82,6 +82,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/documents").hasAnyRole("ADMIN", "LIBRARIAN")
                         .requestMatchers(HttpMethod.PUT, "/api/documents/**").hasAnyRole("ADMIN", "LIBRARIAN")
                         .requestMatchers(HttpMethod.DELETE, "/api/documents/{id:\\d+}").hasAnyRole("ADMIN", "LIBRARIAN")
+                        // File gốc (không watermark) chỉ dành cho người quản lý tài liệu;
+                        // người đọc dùng /api/documents/{id}/read.
+                        .requestMatchers(HttpMethod.GET, "/api/documents/*/view", "/api/documents/*/download")
+                        .hasAnyRole("ADMIN", "LIBRARIAN")
 
                         // Category Management (ADMIN & LIBRARIAN)
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()

@@ -11,6 +11,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 ).toString();
 
 interface PdfReaderProps {
+  /** Blob URL của PDF đã được máy chủ gắn watermark người đọc và khóa quyền in/copy. */
   fileUrl: string;
   initialPage?: number;
   onPageChange?: (page: number, totalPages: number) => void;
@@ -40,6 +41,39 @@ export function PdfReader({
 //     setZoom(1);
 //     setError('');
 //   }, [fileUrl]);
+
+  // Chặn copy, in và lưu trang trong lúc trình đọc đang mở.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && ['c', 'p', 's'].includes(key)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    const printStyle = document.createElement('style');
+    printStyle.setAttribute('data-pdf-protection', '');
+    printStyle.textContent = `
+      @media print {
+        body * { display: none !important; }
+        body::after {
+          content: 'Tài liệu được bảo vệ bản quyền - không cho phép in.';
+          display: block;
+          padding: 48px;
+          font-size: 18px;
+        }
+      }
+    `;
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    document.head.appendChild(printStyle);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      printStyle.remove();
+    };
+  }, []);
 
   // Tự động đo chiều rộng vùng đọc
   useEffect(() => {
@@ -235,8 +269,14 @@ export function PdfReader({
   return (
     <div
       ref={readerRef}
+      onContextMenu={(event) => event.preventDefault()}
+      onCopy={(event) => event.preventDefault()}
+      onCut={(event) => event.preventDefault()}
+      onDragStart={(event) => event.preventDefault()}
       style={{
         width: '100%',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
         background: '#f1f3f5',
         borderRadius: 12,
         overflow: 'hidden',
@@ -428,8 +468,9 @@ export function PdfReader({
                       <Page
                         pageNumber={pageNumber}
                         width={pageWidth}
-                        renderTextLayer
-                        renderAnnotationLayer
+                        // Không dựng lớp chữ để người đọc không bôi đen/copy được nội dung.
+                        renderTextLayer={false}
+                        renderAnnotationLayer={false}
                         loading={
                           <div
                             style={{
