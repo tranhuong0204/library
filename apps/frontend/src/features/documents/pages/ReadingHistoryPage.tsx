@@ -17,7 +17,6 @@ export default function ReadingHistoryPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-
   const { data: historyList = [], isLoading } = useQuery<ReadingHistoryItem[]>({
     queryKey: ['reading-history', 'list'],
     queryFn: async () => {
@@ -45,21 +44,6 @@ export default function ReadingHistoryPage() {
     },
   });
 
-  const touchProgressMutation = useMutation({
-    mutationFn: async (item: ReadingHistoryItem) => {
-      const body: Record<string, number> = { lastPage: Math.max(1, item.lastPage) };
-      if (item.totalPages && item.totalPages >= 1) {
-        body.totalPages = item.totalPages;
-      }
-      const res = await apiClient.put(`/reading-history/${item.documentId}`, body);
-      return normalizeReadingHistory(res.data);
-    },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['reading-history', 'detail', updated.documentId], updated);
-      queryClient.invalidateQueries({ queryKey: ['reading-history', 'list'] });
-    },
-  });
-
 
 
   const handleResumeReading = (
@@ -71,7 +55,6 @@ export default function ReadingHistoryPage() {
 
     navigate(`/library/${item.documentId}?resume=1&page=${Math.max(1, item.lastPage)}`);
   };
-
 
   return (
     <AppShell>
@@ -108,7 +91,6 @@ export default function ReadingHistoryPage() {
             const pageLabel = item.totalPages
                 ? `Trang ${item.lastPage} / ${item.totalPages}`
                 : `Trang ${item.lastPage}`;
-
 
             return (
               <Card

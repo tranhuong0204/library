@@ -7,7 +7,7 @@ COPY src ./src
 RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:17-jre-alpine
-RUN addgroup -S app && adduser -S app -G app && mkdir -p /app/uploads && chown -R app:app /app
+RUN addgroup -S app && adduser -S app -G app && mkdir -p /app/uploads /app/storage && chown -R app:app /app
 WORKDIR /app
 COPY --from=build /build/target/*.jar app.jar
 USER app

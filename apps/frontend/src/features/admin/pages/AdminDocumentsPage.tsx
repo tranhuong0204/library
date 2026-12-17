@@ -98,6 +98,8 @@ export default function AdminDocumentsPage() {
 
       const res = await apiClient.post('/documents', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        // Tải file PDF lớn cần lâu hơn mức 15 giây mặc định của apiClient.
+        timeout: 120000,
       });
       return res.data;
     },
@@ -108,7 +110,7 @@ export default function AdminDocumentsPage() {
       toast.success('Đăng tải tài liệu thành công!');
     },
     onError: (err: any) => {
-      toast.error(err.message || 'Đăng tải tài liệu thất bại.');
+      toast.error(err.response?.data?.message || err.message || 'Đăng tải tài liệu thất bại.');
     },
   });
 
@@ -129,6 +131,8 @@ export default function AdminDocumentsPage() {
 
       const res = await apiClient.put(`/documents/${payload.id}`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        // Tải file PDF lớn cần lâu hơn mức 15 giây mặc định của apiClient.
+        timeout: 120000,
       });
       return res.data;
     },
@@ -140,7 +144,7 @@ export default function AdminDocumentsPage() {
       toast.success('Cập nhật tài liệu thành công!');
     },
     onError: (err: any) => {
-      toast.error(err.message || 'Cập nhật tài liệu thất bại.');
+      toast.error(err.response?.data?.message || err.message || 'Cập nhật tài liệu thất bại.');
     },
   });
 
@@ -157,7 +161,7 @@ export default function AdminDocumentsPage() {
       toast.success('Xóa tài liệu và dữ liệu vector AI thành công!');
     },
     onError: (err: any) => {
-      toast.error(err.message || 'Xóa tài liệu thất bại.');
+      toast.error(err.response?.data?.message || err.message || 'Xóa tài liệu thất bại.');
     },
   });
 

@@ -12,6 +12,8 @@ import software.amazon.awssdk.core.exception.SdkException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -25,22 +27,44 @@ import java.util.UUID;
 public class DocumentFileStorageService {
 
     static final String LOCAL_PREFIX = "local:";
+    /** Sau một lần Supabase lỗi, bỏ qua Supabase khi upload trong khoảng này để upload không bị chậm. */
+    static final Duration SUPABASE_COOLDOWN = Duration.ofMinutes(5);
 
     private final SupabaseStorageService supabaseStorageService;
 
     @Value("${app.document-storage.local-dir:storage}")
     private String localDir;
 
+    private volatile Instant supabaseFailedAt;
+
     public static boolean isLocal(String storageKey) {
         return storageKey != null && storageKey.startsWith(LOCAL_PREFIX);
     }
 
     public String uploadPdf(MultipartFile file) {
+        Instant failedAt = supabaseFailedAt;
+        if (failedAt != null && Instant.now().isBefore(failedAt.plus(SUPABASE_COOLDOWN))) {
+            validatePdf(file);
+            return saveLocal(file);
+        }
         try {
-            return supabaseStorageService.uploadPdf(file);
+            String storageKey = supabaseStorageService.uploadPdf(file);
+            supabaseFailedAt = null;
+            return storageKey;
         } catch (SdkException e) {
+            supabaseFailedAt = Instant.now();
             log.warn("Supabase upload failed, storing PDF on the server instead: {}", e.getMessage());
             return saveLocal(file);
+        }
+    }
+
+    private void validatePdf(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("File PDF không được để trống");
+        }
+        String name = file.getOriginalFilename();
+        if (name == null || !name.toLowerCase().endsWith(".pdf")) {
+            throw new IllegalArgumentException("Chỉ chấp nhận file PDF");
         }
     }
 
@@ -57,7 +81,12 @@ public class DocumentFileStorageService {
 
     public void deleteFile(String storageKey) {
         if (!isLocal(storageKey)) {
-            supabaseStorageService.deleteFile(storageKey);
+            try {
+                supabaseStorageService.deleteFile(storageKey);
+            } catch (SdkException e) {
+                // Không chặn việc xoá/sửa tài liệu chỉ vì Supabase đang lỗi.
+                log.warn("Cannot delete {} on Supabase, leaving it there: {}", storageKey, e.getMessage());
+            }
             return;
         }
         try {

@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -38,6 +40,13 @@ public class SupabaseStorageConfig {
                 .region(Region.of(region))
                 .credentialsProvider(
                         StaticCredentialsProvider.create(credentials)
+                )
+                // Không thử lại: Supabase lỗi thì chuyển ngay sang lưu trên máy chủ,
+                // tránh gửi lại cả file PDF nhiều lần làm request quá thời gian chờ.
+                .overrideConfiguration(
+                        ClientOverrideConfiguration.builder()
+                                .retryPolicy(RetryPolicy.none())
+                                .build()
                 )
                 .serviceConfiguration(
                         S3Configuration.builder()

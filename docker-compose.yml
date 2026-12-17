@@ -77,6 +77,7 @@ services:
       - "8080:8080"
     volumes:
       - ./apps/backend-spring/uploads:/app/uploads
+      - ./apps/backend-spring/storage:/app/storage
 
   ai-service:
     build: ./apps/ai-service

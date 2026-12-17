@@ -10,11 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +46,25 @@ class DocumentFileStorageServiceTests {
 
         storage.deleteFile(key);
         assertFalse(Files.exists(tempDir.resolve(key.substring("local:".length()))));
+    }
+
+    @Test
+    void skipsSupabaseForAWhileAfterItFails() {
+        ReflectionTestUtils.setField(storage, "localDir", tempDir.toString());
+        when(supabase.uploadPdf(any())).thenThrow(SdkClientException.create("Supabase down"));
+
+        storage.uploadPdf(pdf);
+        String second = storage.uploadPdf(pdf);
+
+        assertTrue(DocumentFileStorageService.isLocal(second));
+        verify(supabase, times(1)).uploadPdf(any());
+    }
+
+    @Test
+    void deletingSupabaseFileDoesNotFailWhenSupabaseIsDown() {
+        doThrow(SdkClientException.create("Supabase down")).when(supabase).deleteFile("documents/old.pdf");
+
+        assertDoesNotThrow(() -> storage.deleteFile("documents/old.pdf"));
     }
 
     @Test
