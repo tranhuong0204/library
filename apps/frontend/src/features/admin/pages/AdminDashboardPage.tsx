@@ -21,7 +21,6 @@ import {
   FileText,
   MessageSquare,
   Eye,
-  Download,
 } from 'lucide-react';
 
 interface GrowthPoint {
@@ -43,7 +42,6 @@ interface DocumentEngagement {
   id: number;
   title: string;
   viewCount: number;
-  downloadCount: number;
   categoryName: string;
 }
 
@@ -126,13 +124,6 @@ export default function AdminDashboardPage() {
             icon={<MessageSquare size={24} />}
             iconBgColor="var(--color-warning-50)"
             iconColor="var(--color-warning-600)"
-          />
-          <StatCard
-            value={counts.downloads ?? 0}
-            label="Lượt tải tài liệu"
-            icon={<Download size={24} />}
-            iconBgColor="var(--color-success-50)"
-            iconColor="var(--color-success-600)"
           />
         </div>
 
@@ -238,10 +229,6 @@ export default function AdminDashboardPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <Eye size={12} />
                         <span>{doc.viewCount} xem</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Download size={12} />
-                        <span>{doc.downloadCount} tải</span>
                       </div>
                     </div>
                   </div>

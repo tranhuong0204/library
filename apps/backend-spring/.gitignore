@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# PDF tài liệu lưu trên máy chủ khi Supabase không phản hồi
+storage/

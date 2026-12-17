@@ -2,13 +2,17 @@
 
 ## 1. Yêu Cầu
 - **Python 3.8+**
-- **Ollama 0.32.5+**: Đã cài đặt và chạy (tải model `qwen3.5:4b`).
+- **Gemini API key** (mặc định): lấy tại https://aistudio.google.com/apikey
+- Hoặc **Ollama 0.32.5+** nếu muốn chạy model local (`LLM_PROVIDER=ollama`, model `qwen3.5:4b`).
 
 ## 2. Cài Đặt (Lần đầu)
 Mở terminal tại thư mục `apps/ai-service`:
 ```bash
 # Cài đặt thư viện
 pip install -r requirements.txt
+
+# Tạo file cấu hình rồi điền GEMINI_API_KEY
+cp .env.example .env
 ```
 
 ## 3. Chạy Server

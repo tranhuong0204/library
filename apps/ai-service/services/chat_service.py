@@ -2,7 +2,13 @@ import logging
 import re
 from typing import Dict, List, Optional
 
-from config import MAX_CONTEXT_LENGTH, MAX_HISTORY_MESSAGES, SIMILARITY_THRESHOLD, TOP_K
+from config import (
+    MAX_CATALOG_CHARS,
+    MAX_CONTEXT_LENGTH,
+    MAX_HISTORY_MESSAGES,
+    SIMILARITY_THRESHOLD,
+    TOP_K,
+)
 from schemas import ChatRequest
 from services import document_service, vector_service
 from services.llm_service import build_general_prompt, call_llm, call_llm_with_guard
@@ -10,23 +16,6 @@ from services.retrieval_policy import select_relevant_documents
 
 logger = logging.getLogger("ai_service")
 
-
-DOCUMENT_SEARCH_KEYWORDS = [
-    "có tài liệu",
-    "tài liệu nào",
-    "tìm tài liệu",
-    "cho tôi tài liệu",
-    "liên quan đến",
-    "trong hệ thống có",
-    "hệ thống có",
-    "giáo trình nào",
-    "giáo trình",
-    "sách nào",
-    "pdf nào",
-    "file nào",
-    "document nào",
-    "tài liệu về",
-]
 
 DOCUMENT_COUNT_PATTERNS = (
     "hệ thống có bao nhiêu tài liệu",
@@ -67,11 +56,6 @@ def build_history_text(history: Optional[List[Dict[str, str]]]) -> str:
     return "\n".join(lines)
 
 
-def is_document_search_query(question: str) -> bool:
-    q = robust_sanitize(question).lower()
-    return any(keyword in q for keyword in DOCUMENT_SEARCH_KEYWORDS)
-
-
 def is_document_count_query(question: str) -> bool:
     return any(pattern in robust_sanitize(question).lower() for pattern in DOCUMENT_COUNT_PATTERNS)
 
@@ -107,49 +91,87 @@ def _general_chat_response(question: str, history_text: str, conversation_id: Op
     }
 
 
-def _build_rag_prompt(question: str, history_text: str, context: str) -> str:
+def _format_catalog_entry(item: dict) -> str:
+    parts = [f"- {robust_sanitize(item.get('title')).strip() or 'Tài liệu không tên'}"]
+    if item.get("author"):
+        parts.append(f"tác giả: {robust_sanitize(item.get('author')).strip()}")
+    if item.get("categoryName"):
+        parts.append(f"danh mục: {robust_sanitize(item.get('categoryName')).strip()}")
+    description = " ".join(robust_sanitize(item.get("description")).split())
+    if description:
+        parts.append(f"mô tả: {description[:300]}")
+    return " | ".join(parts)
+
+
+def build_catalog_text(catalog: List[dict], question: str, max_chars: int = MAX_CATALOG_CHARS) -> str:
+    """Render the database catalog for the prompt, most question-relevant documents first."""
+    question_words = set(document_service.normalize_words(question))
+
+    def relevance(item: dict) -> int:
+        text = " ".join(
+            robust_sanitize(item.get(field))
+            for field in ("title", "author", "categoryName", "description")
+        )
+        return len(question_words & set(document_service.normalize_words(text)))
+
+    ranked = sorted(catalog, key=relevance, reverse=True)
+
+    lines: List[str] = []
+    used = 0
+    for item in ranked:
+        line = _format_catalog_entry(item)
+        if used + len(line) + 1 > max_chars:
+            lines.append(f"(… còn {len(ranked) - len(lines)} tài liệu khác không hiển thị do giới hạn độ dài)")
+            break
+        lines.append(line)
+        used += len(line) + 1
+
+    return "\n".join(lines)
+
+
+def _build_library_prompt(
+    question: str,
+    history_text: str,
+    catalog_text: str,
+    catalog_size: int,
+    passages: str,
+) -> str:
     return f"""
-Bạn là trợ lý AI học tập LIBRIA. Nhiệm vụ của bạn là trả lời câu hỏi của
-người học DỰA TRÊN đoạn tài liệu được cung cấp bên dưới, trích từ tài liệu
-đang có trong hệ thống thư viện.
+Bạn là trợ lý AI học tập của thư viện số LIBRIA. Bạn trả lời câu hỏi của
+người học dựa trên DỮ LIỆU THƯ VIỆN bên dưới, gồm:
+(1) Danh mục tài liệu đang có trong cơ sở dữ liệu (tên, tác giả, danh mục, mô tả).
+(2) Các đoạn nội dung trích từ file PDF của tài liệu, nếu có đoạn liên quan.
 
 QUY TẮC BẮT BUỘC:
-- Chỉ trả lời bằng tiếng Việt, tự nhiên, rõ ràng, đúng trọng tâm câu hỏi.
-  Không dùng tiếng Trung, tiếng Indonesia hoặc ngôn ngữ khác; nếu tài liệu
-  có đoạn tiếng nước ngoài, phải diễn giải lại bằng tiếng Việt.
-- CHỈ được dùng dữ kiện xuất hiện trong phần "Tài liệu" bên dưới. Không dùng
-  kiến thức chung để bổ sung, suy đoán hoặc "lấp" phần tài liệu không đề
-  cập. Nếu tài liệu không đủ để kết luận trọn vẹn, phải nói rõ đúng phần nào
-  tài liệu chưa cung cấp thay vì tự bịa thêm.
-- Tuyệt đối không bịa số liệu, tên riêng, mốc thời gian hay chi tiết không
-  có trong tài liệu.
-- Nếu ngữ cảnh gồm nhiều đoạn/nhiều trang, hãy tổng hợp mạch lạc thành một
-  câu trả lời thống nhất — không liệt kê rời rạc từng đoạn, không trộn lẫn
-  nội dung của các chủ đề không liên quan dù chúng cùng xuất hiện trong
-  ngữ cảnh được cung cấp.
-- Chọn cách trình bày phù hợp với câu hỏi: dùng danh sách/các bước khi câu
-  hỏi là so sánh, liệt kê hoặc quy trình nhiều bước; dùng đoạn văn liền mạch
-  khi câu hỏi là khái niệm hoặc giải thích đơn giản. Không ép mọi câu trả
-  lời vào một khuôn cố định (khái niệm/đặc điểm/ứng dụng) nếu không phù hợp
-  với câu hỏi.
-- Không được tự liệt kê nguồn, tên tài liệu hoặc số trang trong câu trả
-  lời — hệ thống sẽ tự động thêm phần "Nguồn tài liệu trong hệ thống" ở
-  cuối.
-- Nếu câu hỏi dùng các từ như "nó", "cái đó", "điều đó", "nếu không có",
-  "vậy thì", "còn cái này", hãy xác định đối tượng được nhắc tới từ lịch sử
-  hội thoại trước khi trả lời; không coi đây là câu hỏi mới độc lập. Nếu
-  lịch sử vẫn không đủ rõ, hãy hỏi lại người dùng cho rõ thay vì đoán.
-- Với câu hỏi về SQL, phải phân biệt rõ: bảng có thể không khai báo PRIMARY
-  KEY, nhưng nếu đã khai báo PRIMARY KEY thì giá trị của PRIMARY KEY bắt
-  buộc duy nhất và không được NULL.
-- Trả lời đầy đủ ý nhưng súc tích, khoảng 100-200 từ tuỳ độ phức tạp của
-  câu hỏi; không dừng giữa câu, không lan man ngoài phạm vi câu hỏi.
+- Chỉ trả lời bằng tiếng Việt, tự nhiên, rõ ràng, đúng trọng tâm.
+- Không chào hỏi, không tự giới thiệu; đi thẳng vào câu trả lời.
+- Câu hỏi về tài liệu (có tài liệu nào, tài liệu về chủ đề X, của tác giả Y,
+  thuộc danh mục Z, nên đọc gì, tài liệu A nói về gì...): chỉ dựa vào danh
+  mục và đoạn trích. Nêu đúng tên tài liệu như trong danh mục (in đậm), kèm
+  tác giả/danh mục khi hữu ích. Tuyệt đối không bịa ra tài liệu không có
+  trong danh mục.
+- Nếu thư viện không có tài liệu phù hợp, nói rõ là hiện chưa có, rồi gợi ý
+  tài liệu gần nhất trong danh mục nếu có.
+- Câu hỏi về kiến thức: ưu tiên dùng đoạn trích PDF; không bịa số liệu, tên
+  riêng, chi tiết không có trong tài liệu. Không tự liệt kê số trang — hệ
+  thống sẽ tự thêm phần nguồn.
+- Nếu câu hỏi không liên quan đến tài liệu và dữ liệu thư viện không đủ, được
+  trả lời bằng kiến thức chung nhưng phải ghi rõ ở cuối: "(Trả lời theo kiến
+  thức chung, không lấy từ tài liệu trong thư viện.)" và gợi ý tài liệu liên
+  quan trong danh mục nếu có.
+- Câu hỏi nối tiếp ("nó", "tài liệu đó", "còn cái khác"): xác định đối tượng
+  từ lịch sử hội thoại; nếu vẫn không rõ, hỏi lại người dùng.
+- Dùng danh sách khi liệt kê nhiều tài liệu; trả lời súc tích, khoảng
+  100-250 từ, không dừng giữa câu.
 
 Lịch sử hội thoại:
 {history_text if history_text else "Không có."}
 
-Tài liệu:
-{context[:MAX_CONTEXT_LENGTH]}
+Danh mục tài liệu trong thư viện (tổng cộng {catalog_size} tài liệu đã duyệt):
+{catalog_text if catalog_text else "Chưa lấy được danh mục tài liệu."}
+
+Đoạn trích nội dung PDF liên quan:
+{passages[:MAX_CONTEXT_LENGTH] if passages else "Không có đoạn trích phù hợp."}
 
 Câu hỏi hiện tại: {question}
 
@@ -222,53 +244,50 @@ def chat(request: ChatRequest) -> dict:
         if is_document_count_query(question):
             return _document_count_response(question, request.conversationId)
 
-        # Intent riêng: tìm tài liệu trong hệ thống.
-        if is_document_search_query(question):
-            search_result = document_service.search_documents_in_system(question, top_k=TOP_K)
-            return {
-                "message": search_result.get("message", ""),
-                "documents": search_result.get("documents", []),
-                "answerMode": "DOCUMENT_SEARCH",
-                "sources": search_result.get("documents", []),
-                "conversationId": robust_sanitize(request.conversationId),
-            }
+        try:
+            catalog = document_service.get_document_catalog()
+        except document_service.BackendUnavailableError:
+            logger.warning("Could not load document catalog from backend", exc_info=True)
+            catalog = []
 
-        if not vector_service.has_vector_store():
-            return _general_chat_response(question, history_text, request.conversationId)
+        filtered_docs: List = []
+        if vector_service.has_vector_store():
+            search_query = question
+            if history_text and len(question.split()) <= 8:
+                search_query = history_text[-500:] + "\nCâu hỏi hiện tại: " + question
 
-        # RAG QA: hỏi đáp kiến thức từ tài liệu.
-        search_query = question
-        if history_text and len(question.split()) <= 8:
-            search_query = history_text[-500:] + "\nCâu hỏi hiện tại: " + question
-
-        docs_with_scores = vector_service.similarity_search_with_score(search_query, k=TOP_K)
-        sorted_docs_with_scores = sorted(docs_with_scores, key=lambda x: x[1])
-        filtered_docs = select_relevant_documents(
-            sorted_docs_with_scores,
-            question,
-            SIMILARITY_THRESHOLD,
-            max_documents=4,
-        )
-
-        logger.info(f"RAG docs selected: {len(filtered_docs)}")
-        for doc, score in sorted_docs_with_scores[:5]:
-            logger.info(
-                f"RAG score={score:.3f}, title={doc.metadata.get('title')}, "
-                f"source={doc.metadata.get('source')}, page={doc.metadata.get('page')}"
+            docs_with_scores = vector_service.similarity_search_with_score(search_query, k=TOP_K)
+            sorted_docs_with_scores = sorted(docs_with_scores, key=lambda x: x[1])
+            filtered_docs = select_relevant_documents(
+                sorted_docs_with_scores,
+                question,
+                SIMILARITY_THRESHOLD,
+                max_documents=4,
             )
 
-        if not filtered_docs:
+            logger.info(f"RAG docs selected: {len(filtered_docs)}")
+            for doc, score in sorted_docs_with_scores[:5]:
+                logger.info(
+                    f"RAG score={score:.3f}, title={doc.metadata.get('title')}, "
+                    f"source={doc.metadata.get('source')}, page={doc.metadata.get('page')}"
+                )
+
+        if not catalog and not filtered_docs:
             return _general_chat_response(question, history_text, request.conversationId)
 
-        resolved_titles = document_service.resolve_titles_for_docs(filtered_docs)
-        context = _build_context_from_docs(filtered_docs, resolved_titles)
+        resolved_titles = document_service.resolve_titles_for_docs(filtered_docs) if filtered_docs else {}
+        passages = _build_context_from_docs(filtered_docs, resolved_titles)
 
-        prompt = _build_rag_prompt(question, history_text, context)
-        clean_response = call_llm(prompt)
+        prompt = _build_library_prompt(
+            question,
+            history_text,
+            build_catalog_text(catalog, question),
+            len(catalog),
+            passages,
+        )
+        final_message = call_llm(prompt)
 
         citation_text = _build_citation_text(filtered_docs, resolved_titles)
-        final_message = clean_response
-
         if citation_text:
             final_message += "\n\n" + citation_text
 
@@ -280,7 +299,7 @@ def chat(request: ChatRequest) -> dict:
         return {
             "message": final_message,
             "documents": rag_documents,
-            "answerMode": "RAG",
+            "answerMode": "LIBRARY",
             "sources": rag_documents,
             "conversationId": robust_sanitize(request.conversationId),
         }

@@ -230,7 +230,7 @@ export default function AdminCategoriesPage() {
               <div key={document.id} style={{ padding: 'var(--spacing-4)', border: '1px solid var(--color-slate-200)', borderRadius: 'var(--radius-sm)' }}>
                 <strong style={{ color: 'var(--color-primary-800)' }}>{document.title}</strong>
                 <div style={{ marginTop: '4px', fontSize: 'var(--text-xs)', color: 'var(--color-slate-500)' }}>
-                  Tác giả: {document.author || 'Chưa rõ'} · {document.viewCount} lượt xem · {document.downloadCount} lượt tải
+                  Tác giả: {document.author || 'Chưa rõ'} · {document.viewCount} lượt xem
                 </div>
                 {document.description && (
                   <p style={{ margin: '8px 0 0', fontSize: 'var(--text-sm)', color: 'var(--color-slate-600)', lineHeight: 1.5 }}>

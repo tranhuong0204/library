@@ -5,23 +5,27 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
-  Download,
   Eye,
   FileText,
-  MessageSquare,
+  History,
   Quote,
   ShieldCheck,
   Sparkles,
   TrendingUp,
-  Users,
 } from 'lucide-react';
 import { useAuth } from '@/app/providers';
 import { apiClient } from '@/lib/api/client';
-import { normalizeDocument, normalizeNews } from '@/lib/normalizers';
+import {
+  normalizeDocument,
+  normalizeNews,
+  normalizeReadingHistory,
+  normalizeRecommendedDocument,
+} from '@/lib/normalizers';
 import { formatDate } from '@/lib/formatters';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { RecommendationSection } from '@/features/documents/components/RecommendationSection';
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -43,9 +47,30 @@ export default function HomePage() {
     },
   });
 
+  const { data: readingHistory = [] } = useQuery({
+    queryKey: ['reading-history', 'list'],
+    queryFn: async () => {
+      const response = await apiClient.get('/reading-history');
+      return (Array.isArray(response.data) ? response.data : []).map(normalizeReadingHistory);
+    },
+    enabled: !!user,
+  });
+
+  const { data: recommendedDocs = [], isLoading: isRecommendationsLoading } = useQuery({
+    queryKey: ['recommendations', 'for-you', user?.id, user?.major],
+    queryFn: async () => {
+      const response = await apiClient.get('/recommendations/for-you', {
+        params: { limit: 6 },
+      });
+      return (Array.isArray(response.data) ? response.data : []).map(normalizeRecommendedDocument);
+    },
+    enabled: !!user,
+  });
+
   const latestNews = newsList.slice(0, 4);
+  const recentReading = readingHistory.slice(0, 4);
   const popularDocs = [...documents]
-    .sort((a, b) => (b.viewCount + b.downloadCount) - (a.viewCount + a.downloadCount))
+    .sort((a, b) => b.viewCount - a.viewCount)
     .slice(0, 4);
 
   const getGreeting = () => {
@@ -69,20 +94,6 @@ export default function HomePage() {
       icon: <Sparkles size={22} />,
       tone: 'violet',
       path: '/ai',
-    },
-    {
-      title: 'Diễn đàn',
-      description: 'Trao đổi bài tập, lỗi code và kinh nghiệm học tập cùng cộng đồng.',
-      icon: <MessageSquare size={22} />,
-      tone: 'amber',
-      path: '/forum',
-    },
-    {
-      title: 'Nhóm học tập',
-      description: 'Kết nối theo môn học, chia sẻ tài liệu và cùng nhau tiến bộ.',
-      icon: <Users size={22} />,
-      tone: 'emerald',
-      path: '/groups',
     },
   ];
 
@@ -159,6 +170,78 @@ export default function HomePage() {
           </div>
         </section>
 
+        {recentReading.length > 0 && (
+          <section className="home-panel" aria-labelledby="continue-reading-heading">
+            <div className="home-panel-heading">
+              <div>
+                <span className="panel-icon"><History size={18} /></span>
+                <div><small>Đang đọc dở</small><h2 id="continue-reading-heading">Tiếp tục đọc</h2></div>
+              </div>
+              <Button variant="text" size="sm" onClick={() => navigate('/reading-history')}>
+                Lịch sử đọc <ArrowRight size={14} />
+              </Button>
+            </div>
+            <div className="home-document-list">
+              {recentReading.map((item) => (
+                <button
+                  key={item.documentId}
+                  className="home-document-item"
+                  onClick={() => navigate(`/library/${item.documentId}?resume=1`)}
+                >
+                  {item.coverUrl ? (
+                    <img src={item.coverUrl} alt="" />
+                  ) : (
+                    <span className="home-document-cover"><FileText size={18} /></span>
+                  )}
+                  <span className="home-document-copy">
+                    <strong>{item.title}</strong>
+                    <small>
+                      {item.author || 'Chưa rõ tác giả'} ·{' '}
+                      {item.totalPages
+                        ? `Trang ${item.lastPage} / ${item.totalPages}`
+                        : `Trang ${item.lastPage}`}
+                    </small>
+                    {item.totalPages ? (
+                      <span className="progress-bar" style={{ display: 'block', marginTop: '6px' }}>
+                        <span
+                          className="progress-value"
+                          style={{
+                            display: 'block',
+                            width: `${Math.min(100, Math.max(0, item.progressPercent))}%`,
+                          }}
+                        />
+                      </span>
+                    ) : null}
+                  </span>
+                  <ArrowRight className="home-row-arrow" size={16} />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <RecommendationSection
+          kicker="Cá nhân hóa"
+          title="Gợi ý dành cho bạn"
+          subtitle={
+            user?.major
+              ? `Dựa trên chuyên ngành "${user.major}" và lịch sử tương tác của bạn`
+              : 'Dựa trên lịch sử đọc, tài liệu yêu thích và đánh giá nổi bật'
+          }
+          items={recommendedDocs}
+          isLoading={isRecommendationsLoading}
+          skeletonCount={3}
+          actionLabel="Khám phá theo gợi ý"
+          onAction={() => navigate('/library?sort=recommended')}
+          headerAddon={
+            !user?.major ? (
+              <Button variant="outline" size="sm" onClick={() => navigate('/profile')}>
+                Cập nhật chuyên ngành
+              </Button>
+            ) : undefined
+          }
+        />
+
         <section className="home-insights-grid" aria-label="Nội dung mới nhất">
           <div className="home-panel">
             <div className="home-panel-heading">
@@ -195,7 +278,6 @@ export default function HomePage() {
                       <small>{doc.author || 'Chưa rõ tác giả'} · {doc.categoryName || 'Tài liệu'}</small>
                       <span>
                         <i><Eye size={12} /> {doc.viewCount}</i>
-                        <i><Download size={12} /> {doc.downloadCount}</i>
                       </span>
                     </span>
                     <ArrowRight className="home-row-arrow" size={16} />

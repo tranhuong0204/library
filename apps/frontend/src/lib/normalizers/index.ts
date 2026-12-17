@@ -2,6 +2,8 @@ import type {
   User,
   Category,
   DocumentItem,
+  RecommendedDocument,
+  ReadingHistoryItem,
   DocumentComment,
   DocumentRating,
   ForumCategory,
@@ -14,7 +16,8 @@ import type {
   NotificationItem,
   AiConversation,
   AiMessage,
-  ForumReport
+  ForumReport,
+  DocumentCopyrightItem
 } from '@/types';
 
 // Asset URL Resolver
@@ -80,12 +83,72 @@ export function normalizeDocument(raw: any): DocumentItem {
     fileType: raw.fileType ?? raw.FileType ?? 'PDF',
     fileSize: raw.fileSize ?? raw.FileSize ?? 0,
     viewCount: raw.viewCount ?? raw.ViewCount ?? 0,
-    downloadCount: raw.downloadCount ?? raw.DownloadCount ?? 0,
     categoryId: raw.categoryId ?? raw.CategoryID ?? 0,
     categoryName: raw.categoryName ?? raw.CategoryName ?? '',
     uploadedByName: raw.uploadedByName ?? raw.UploadedByName ?? '',
     createdAt: raw.createdAt ?? raw.CreatedAt ?? ''
   };
+}
+
+export function normalizeRecommendedDocument(raw: any): RecommendedDocument {
+  const base = normalizeDocument(raw);
+  const reasons = Array.isArray(raw.reasons)
+    ? raw.reasons.filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
+  const reason = typeof raw.reason === 'string' && raw.reason.trim()
+    ? raw.reason.trim()
+    : reasons[0] || '';
+
+  return {
+    ...base,
+    score: typeof raw.score === 'number' ? raw.score : undefined,
+    reason,
+    reasons: reasons.length > 0 ? reasons : reason ? [reason] : [],
+    source: typeof raw.source === 'string' ? raw.source : undefined,
+    averageRating: typeof raw.averageRating === 'number' ? raw.averageRating : 0,
+    ratingCount: typeof raw.ratingCount === 'number' ? raw.ratingCount : 0,
+  };
+}
+
+export function normalizeReadingHistory(raw: any): ReadingHistoryItem {
+  if (!raw) throw new Error('Cannot normalize empty reading history');
+  const lastPage = Math.max(1, Number(raw.lastPage ?? raw.LastPage ?? 1) || 1);
+  const rawTotalPages = raw.totalPages ?? raw.TotalPages;
+  const totalPages = rawTotalPages === null || rawTotalPages === undefined
+    ? null
+    : Math.max(1, Number(rawTotalPages) || 1);
+  const computedPercent = totalPages
+    ? Math.min(100, Math.round((lastPage * 100) / totalPages))
+    : 0;
+
+  return {
+    id: raw.id ?? null,
+    exists: Boolean(raw.exists ?? raw.id !== null),
+    documentId: raw.documentId ?? raw.DocumentID ?? 0,
+    title: raw.title ?? raw.Title ?? '',
+    author: raw.author ?? raw.Author ?? '',
+    coverUrl: resolveAssetUrl(raw.coverUrl ?? raw.CoverUrl),
+    fileUrl: resolveAssetUrl(raw.fileUrl ?? raw.FileUrl),
+    fileType: raw.fileType ?? raw.FileType ?? 'PDF',
+    categoryId: raw.categoryId ?? raw.CategoryID ?? 0,
+    categoryName: raw.categoryName ?? raw.CategoryName ?? '',
+    lastPage,
+    totalPages,
+    progressPercent: raw.progressPercent ?? computedPercent,
+    lastReadAt: raw.lastReadAt ?? null,
+    createdAt: raw.createdAt ?? null,
+    updatedAt: raw.updatedAt ?? null,
+  };
+}
+
+export function buildDocumentReadUrl(fileUrl: string, lastPage?: number | null): string {
+  if (!fileUrl) return '';
+  const page = typeof lastPage === 'number' && Number.isFinite(lastPage) ? Math.floor(lastPage) : 1;
+  if (page <= 1) {
+    return fileUrl;
+  }
+  const baseUrl = fileUrl.split('#')[0];
+  return `${baseUrl}#page=${page}`;
 }
 
 export function normalizeDocumentComment(raw: any): DocumentComment {
@@ -284,5 +347,23 @@ export function normalizeForumReport(raw: any): ForumReport {
     resolvedAt: raw.resolvedAt ?? raw.ResolvedAt ?? null,
     resolvedBy: raw.resolvedBy ?? raw.ResolvedBy ?? null,
     adminNote: raw.adminNote ?? raw.AdminNote ?? null
+  };
+}
+
+export function normalizeCopyright(raw: any): DocumentCopyrightItem {
+  if (!raw) throw new Error('Cannot normalize empty copyright');
+  return {
+    id: raw.id ?? raw.Id ?? 0,
+    documentId: raw.documentId ?? raw.DocumentId ?? (raw.document?.id ?? 0),
+    documentTitle: raw.documentTitle ?? raw.DocumentTitle ?? (raw.document?.title ?? ''),
+    copyrightOwner: raw.copyrightOwner ?? raw.CopyrightOwner ?? '',
+    author: raw.author ?? raw.Author ?? '',
+    licenseType: raw.licenseType ?? raw.LicenseType ?? 'COPYRIGHT',
+    certificateNumber: raw.certificateNumber ?? raw.CertificateNumber ?? '',
+    registrationDate: raw.registrationDate ?? raw.RegistrationDate ?? '',
+    expirationDate: raw.expirationDate ?? raw.ExpirationDate ?? '',
+    terms: raw.terms ?? raw.Terms ?? '',
+    createdAt: raw.createdAt ?? raw.CreatedAt,
+    updatedAt: raw.updatedAt ?? raw.UpdatedAt
   };
 }

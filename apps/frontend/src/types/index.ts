@@ -1,4 +1,4 @@
-export type Role = 'USER' | 'ADMIN';
+export type Role = 'USER' | 'ADMIN' | 'LIBRARIAN';
 export type NewsStatus = 'DRAFT' | 'PUBLISHED';
 export type ReportStatus = 'PENDING' | 'RESOLVED' | 'REJECTED';
 
@@ -31,11 +31,53 @@ export interface DocumentItem {
   fileType: string;
   fileSize: number;
   viewCount: number;
-  downloadCount: number;
   categoryId: number;
   categoryName: string;
   uploadedByName: string;
   createdAt: string;
+}
+
+export interface RecommendedDocument extends DocumentItem {
+  score?: number;
+  reason?: string;
+  reasons?: string[];
+  source?: string;
+  averageRating?: number;
+  ratingCount?: number;
+}
+
+export interface ReadingHistoryItem {
+  id: number | null;
+  exists: boolean;
+  documentId: number;
+  title: string;
+  author: string;
+  coverUrl: string;
+  fileUrl: string;
+  fileType: string;
+  categoryId: number;
+  categoryName: string;
+  lastPage: number;
+  totalPages: number | null;
+  progressPercent: number;
+  lastReadAt: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface DocumentCopyrightItem {
+  id: number;
+  documentId: number;
+  documentTitle?: string;
+  copyrightOwner: string;
+  author?: string;
+  licenseType: string;
+  certificateNumber?: string;
+  registrationDate?: string;
+  expirationDate?: string;
+  terms?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface DocumentComment {
