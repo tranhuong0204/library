@@ -22,6 +22,7 @@ import com.example.backend_spring.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import software.amazon.awssdk.core.exception.SdkException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -49,7 +50,7 @@ public class DocumentService {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final AiService aiService;
-    private final SupabaseStorageService supabaseStorageService;
+    private final DocumentFileStorageService documentFileStorageService;
     private final PdfWatermarkService pdfWatermarkService;
 
     private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
@@ -142,9 +143,11 @@ public class DocumentService {
 
         try {
             // Upload PDF lên Supabase
-            storageKey = supabaseStorageService.uploadPdf(documentFile);
+            storageKey = documentFileStorageService.uploadPdf(documentFile);
 
-            String documentUrl = "supabase://" + storageKey;
+            String documentUrl = DocumentFileStorageService.isLocal(storageKey)
+                    ? storageKey
+                    : "supabase://" + storageKey;
 
             // Ảnh bìa vẫn lưu local
             if (thumbnailFile != null && !thumbnailFile.isEmpty()) {
@@ -182,7 +185,7 @@ public class DocumentService {
             // Nếu xảy ra lỗi sau upload thì xóa file trên Supabase
             if (storageKey != null) {
                 try {
-                    supabaseStorageService.deleteFile(storageKey);
+                    documentFileStorageService.deleteFile(storageKey);
                 } catch (Exception deleteException) {
                     log.error("Không thể xóa PDF khi rollback: {}", storageKey, deleteException);
                 }
@@ -232,10 +235,12 @@ public class DocumentService {
         try {
             // Nếu có PDF mới thì upload lên Supabase
             if (hasNewDocumentFile) {
-                newStorageKey = supabaseStorageService.uploadPdf(documentFile);
+                newStorageKey = documentFileStorageService.uploadPdf(documentFile);
 
                 document.setStorageKey(newStorageKey);
-                document.setFileUrl("supabase://" + newStorageKey);
+                document.setFileUrl(DocumentFileStorageService.isLocal(newStorageKey)
+                        ? newStorageKey
+                        : "supabase://" + newStorageKey);
                 document.setFileType(getFileExtension(documentFile.getOriginalFilename()));
                 document.setFileSize(documentFile.getSize());
             }
@@ -251,7 +256,7 @@ public class DocumentService {
             // Chỉ xóa file cũ sau khi database đã cập nhật thành công
             if (hasNewDocumentFile) {
                 if (oldStorageKey != null && !oldStorageKey.isBlank()) {
-                    supabaseStorageService.deleteFile(oldStorageKey);
+                    documentFileStorageService.deleteFile(oldStorageKey);
                 } else {
                     // Hỗ trợ xóa PDF cũ nếu trước đây lưu local
                     deleteLocalFile(oldFileUrl);
@@ -274,7 +279,7 @@ public class DocumentService {
             // Xóa file mới nếu cập nhật thất bại
             if (newStorageKey != null) {
                 try {
-                    supabaseStorageService.deleteFile(newStorageKey);
+                    documentFileStorageService.deleteFile(newStorageKey);
                 } catch (Exception deleteException) {
                     log.error("Không thể xóa PDF mới khi rollback: {}", newStorageKey, deleteException);
                 }
@@ -361,7 +366,7 @@ public class DocumentService {
         // Xóa PDF trên Supabase hoặc file local cũ
         if (document.getStorageKey() != null
                 && !document.getStorageKey().isBlank()) {
-            supabaseStorageService.deleteFile(document.getStorageKey());
+            documentFileStorageService.deleteFile(document.getStorageKey());
         } else {
             deleteLocalFile(document.getFileUrl());
         }
@@ -377,19 +382,13 @@ public class DocumentService {
 
     /**
      * Trả về PDF đã đóng watermark thông tin người mở và khóa quyền in/copy.
-     * Người đọc không bao giờ nhận được đường dẫn tới file gốc.
+     * Người đọc không bao giờ nhận được đường dẫn tới file gốc. Quyền mở giữ như trước:
+     * mọi người đã đăng nhập đều đọc được.
      */
     public ProtectedDocument readProtectedDocument(Long id) {
         User viewer = getUserByUsername(SecurityUtils.getCurrentUsername());
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu"));
-
-        boolean isStaff = Role.ADMIN.equals(viewer.getRole()) || Role.LIBRARIAN.equals(viewer.getRole());
-        boolean isPublic = Boolean.TRUE.equals(document.getApproved())
-                && document.getStatus() != Document.DocumentStatus.TAKEDOWN;
-        if (!isPublic && !isStaff) {
-            throw new ForbiddenException("Tài liệu này hiện không được phép đọc.");
-        }
 
         byte[] original = loadOriginalPdf(document);
         String viewerName = viewer.getFullName() == null || viewer.getFullName().isBlank()
@@ -410,7 +409,13 @@ public class DocumentService {
 
     private byte[] loadOriginalPdf(Document document) {
         if (document.getStorageKey() != null && !document.getStorageKey().isBlank()) {
-            return supabaseStorageService.downloadFile(document.getStorageKey());
+            try {
+                return documentFileStorageService.downloadFile(document.getStorageKey());
+            } catch (SdkException e) {
+                log.error("Cannot download document {} from Supabase: {}", document.getId(), e.getMessage());
+                throw new BadRequestException(
+                        "Không tải được file PDF từ kho lưu trữ Supabase. Vui lòng kiểm tra Supabase và thử lại.");
+            }
         }
 
         // Tài liệu cũ lưu trong thư mục uploads cục bộ.
@@ -432,7 +437,7 @@ public class DocumentService {
             throw new RuntimeException("Tài liệu chưa được lưu trên Supabase");
         }
 
-        return supabaseStorageService.generateViewUrl(storageKey);
+        return documentFileStorageService.generateViewUrl(storageKey);
     }
 
     public List<Map<String, Object>> getDocumentComments(Long documentId) {
